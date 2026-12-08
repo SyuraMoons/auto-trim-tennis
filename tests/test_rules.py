@@ -48,8 +48,9 @@ def test_serve_setup_needs_still_players_at_both_baselines_and_ignores_furniture
 
 def test_extend_over_setup_goes_back_to_setup_start_but_not_past_the_cap():
     pt = np.arange(0, 60, 0.5)
-    setup = (pt >= 20) & (pt < 30)
-    assert extend_over_setup([(30.0, 40.0)], pt, setup, CFG) == [(20.0, 40.0)]
+    start = 30.0 - (CFG.preserve_max_s // 2) * 2      # a setup shorter than the cap
+    setup = (pt >= start) & (pt < 30)
+    assert extend_over_setup([(30.0, 40.0)], pt, setup, CFG) == [(start, 40.0)]
     long_setup = pt < 30
     (s, _), = extend_over_setup([(30.0, 40.0)], pt, long_setup, CFG)
     assert s >= 30.0 - CFG.preserve_max_s
@@ -81,3 +82,25 @@ def test_long_serve_setup_is_kept_even_without_a_ball():
     assert 28 <= s <= 32 and 44 <= e <= 48
     assert rule_segments(people(pt, short_setup), no_ball, MASK, dur, CFG)[0] == []
     assert rule_segments(people(pt, long_setup), no_ball, MASK, dur, replace(CFG, setup_alone_s=0))[0] == []
+
+
+def test_slow_fed_ball_span_is_dropped_but_fast_rally_is_kept():
+    from dataclasses import replace
+    from autocut.rules import ball_speed
+    H = np.eye(3)                     # 1 image px = 1 court unit = 1 cm
+    dur = 120.0
+    bt = np.arange(0, dur, 8 / 30)
+    # rally 20-30 s: 400 px per sample (~15 m/s); feed 70-80 s: drifts 40 px per sample (~1.5 m/s)
+    xy = [(300 + (i % 4) * 400, 500) if 20 <= t < 30 else (200 + 40 * (t - 70) * 30 / 8, 500) if 70 <= t < 80 else None
+          for i, t in enumerate(bt)]
+    v = ball_speed(ball(bt, xy), H)
+    assert np.nanmin(v[(bt >= 20.5) & (bt < 29.5)]) > CFG.ball_fast_mps > np.nanmax(v[(bt >= 70.5) & (bt < 79.5)])
+    pt = np.arange(0, dur, 0.5)
+    nobody = people(pt, [[] for _ in pt])
+    segs = rule_segments(nobody, ball(bt, xy), MASK, dur, CFG, H)[0]
+    assert len(segs) == 1 and segs[0][0] < 21 and segs[0][1] > 29
+    assert len(rule_segments(nobody, ball(bt, xy), MASK, dur, replace(CFG, ball_fast_min=0), H)[0]) == 2
+    assert len(rule_segments(nobody, ball(bt, xy), MASK, dur, CFG)[0]) == 2    # no homography -> no check
+    # the same slow span right after an 8 s serve setup is a real point the tracker barely saw: kept
+    ready = people(pt, [[(0.5, BASELINE_M), (-0.5, -BASELINE_M)] if 62 <= t < 70 else [] for t in pt])
+    assert len(rule_segments(ready, ball(bt, xy), MASK, dur, CFG, H)[0]) == 2

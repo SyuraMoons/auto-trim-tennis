@@ -83,7 +83,7 @@ def run_rules(video, calib, log=print):
     info = probe(video)
     sig = extract(video, calib, cfg, log)
     ball = extract_ball(video, cfg, log)
-    segs, _ = rule_segments(sig, ball, ball_area_mask(calib, cfg), info.duration, cfg)
+    segs, _ = rule_segments(sig, ball, ball_area_mask(calib, cfg), info.duration, cfg, calib["homography"])
     return segs, {"duration": info.duration, "has_audio": info.has_audio}
 
 

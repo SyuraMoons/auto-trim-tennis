@@ -3,6 +3,9 @@
 1. Rallies: a moving ball inside the ball area is seen often (density over `ball_win_s`, with hysteresis).
 2. Pre-serve: each rally start is extended back while the serve setup holds: someone standing still at each
    baseline (server and receiver), up to `preserve_max_s`.
+   A ball span is dropped when it holds fewer than `ball_fast_min` shot-speed balls (balls rolled or fed back
+   to the server between points move slower than rally shots), unless a serve setup of `setup_protect_s` or
+   more leads into it (a real point the tracker barely saw).
 3. A serve setup lasting `setup_alone_s` or more is kept even when no ball is seen (a point the ball tracker
    missed completely).
 4. Pad, then merge close segments.
@@ -36,6 +39,23 @@ def moving_ball(sig, mask, cfg):
             same = inside[a] & inside[b] & (np.hypot(bx[a] - bx[b], by[a] - by[b]) < cfg.ball_static_px)
             keep[a] &= ~same
     return keep
+
+
+def ball_speed(sig, homography):
+    """Per ball sample: speed in m/s, from the ground-plane projection of the nearest detections within 0.6 s.
+    A ball in the air projects too far away, so this is rough; NaN when no neighbour is detected."""
+    bt, bx, by = sig["bt"], sig["bx"], sig["by"]
+    p = np.linalg.inv(np.asarray(homography, float)) @ np.vstack([np.nan_to_num(bx), np.nan_to_num(by), np.ones(len(bt))])
+    cx, cy = p[:2] / p[2] / UNITS_PER_M
+    ok = ~np.isnan(bx)
+    v = np.full(len(bt), np.nan)
+    for k in (1, 2):
+        for a, b in ((slice(k, None), slice(None, -k)), (slice(None, -k), slice(k, None))):
+            dt = np.abs(bt[a] - bt[b])
+            good = ok[a] & ok[b] & (dt <= 0.6) & (dt > 0)
+            sp = np.where(good, np.hypot(cx[a] - cx[b], cy[a] - cy[b]) / np.where(dt > 0, dt, 1), np.nan)
+            v[a] = np.fmax(v[a], sp)
+    return v
 
 
 def rally_spans(sig, mask, cfg):
@@ -103,13 +123,17 @@ def extend_over_setup(spans, pt, setup, cfg):
     return out
 
 
-def rule_segments(sig, ball, mask, duration, cfg):
-    """Returns (segments, debug dict)."""
+def rule_segments(sig, ball, mask, duration, cfg, homography=None):
+    """Returns (segments, debug dict). Without the homography the fast-ball check is skipped."""
     spans, bt, dens = rally_spans(ball, mask, cfg)
     setup = serve_setup(sig, cfg)
     ext = extend_over_setup(spans, sig["pt"], setup, cfg)
+    if homography is not None and cfg.ball_fast_min > 0:
+        fast = moving_ball(ball, mask, cfg) & (ball_speed(ball, homography) >= cfg.ball_fast_mps)
+        ext = [(s2, e2) for (s, e), (s2, e2) in zip(spans, ext)
+               if (fast & (bt >= s) & (bt <= e)).sum() >= cfg.ball_fast_min or s - s2 >= cfg.setup_protect_s]
     if cfg.setup_alone_s > 0:
         ext += [(s, e) for s, e in runs(sig["pt"], setup) if e - s >= cfg.setup_alone_s]
-    segs = sorted((max(0.0, s - cfg.pad_pre_s), min(duration, e + cfg.pad_post_s)) for s, e in ext)
+    segs = sorted((max(0.0, s - cfg.pad_pre_s), min(duration, e + cfg.rule_pad_post_s)) for s, e in ext)
     return merge(segs, cfg.rule_merge_gap_s), {"rallies": spans, "extended": ext, "bt": bt, "density": dens,
                                                "setup": setup}
