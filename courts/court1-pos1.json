@@ -1,0 +1,29 @@
+{
+  "court_id": "court1-pos1",
+  "created": "2026-12-05T13:07:16+00:00",
+  "source": "manual",
+  "video": "/Users/harfi/Documents/Project/work/tennis-autocut/video_data/court1-pos1_20261205-123328:/chunk-0002.mp4",
+  "frame_size": [
+    1920,
+    1080
+  ],
+  "problems": [],
+  "keypoints": null,
+  "homography": [
+    [
+      0.3232359295295906,
+      -0.25484386778102985,
+      680.6812567298758
+    ],
+    [
+      3.7935561846887004e-17,
+      -0.05935805304592652,
+      361.1185990007726
+    ],
+    [
+      5.97410422785622e-20,
+      -0.0002686785660228872,
+      1.0
+    ]
+  ]
+}
