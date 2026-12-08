@@ -79,6 +79,13 @@ Then trim:
 autocut run path/to/match.mp4 --court-id my_court
 ```
 
+### C. Rule method: no training on the venue (used for court1)
+`--method rules` uses ball tracking plus the serve setup (server and receiver standing still at the baselines). It needs only the court calibration, no labelled videos:
+```bash
+autocut run path/to/chunk.mp4 --court-id court1-pos1 --method rules
+```
+It needs the pretrained ball weights in `weights/ball_tracknet.pt`. Their licence is **not cleared**, so they are not in the repo (see "Where the code comes from"). Ball tracking runs at about 0.7× real time and is cached.
+
 ### What you get
 | File | What it is |
 |---|---|
@@ -137,10 +144,38 @@ autocut eval path/to/match_trimmed.segments.json
 ```
 This uses `labels/<video>.csv`. It is only meaningful for a video the model was **not** trained on. On a training video it looks better than reality.
 
+## 4. Label the ball (for our own ball model)
+
+We want our own ball model: higher resolution on the far half, and licence-clean. It learns from balls clicked by hand:
+```bash
+autocut label-ball "video_data/court1-pos1_20261205-120056:/chunk-0001.mp4" --court-id court1-pos1
+```
+- On the first run it picks 20 clips of 2 s each (about 70% inside rallies, 30% in dead time). They are saved in `labels/ball/<video>.clips.json`, so every session shows the same clips.
+- It resumes at the first clip with nothing labelled yet.
+- Click the ball every few frames: at each hit, each bounce and the top of the arc. The frames in between are filled in on a straight line (yellow in the frame strip; clicked frames are green). Step through with `,` / `.` and click again wherever the filled position is off.
+- `N` = no ball in this frame. Two `N` frames fill the frames between them, and the same goes for `O`. `O` = ball hidden or unsure; these frames are left out of training.
+- `M` motion view: the far ball shows up as a bright dot. `Z` zooms on the far half.
+- A magnifier follows the mouse.
+- It saves every time you change clip and when you quit (`Q`), to `labels/ball/<video>.csv`.
+
+Chunk `123328_chunk-0004` is the test set: label it too, but it is never used for training.
+
 ---
 
 ## Current quality
 
+### Court1, rule method (`--method rules`)
+Three labelled 10-minute chunks. The settings in `autocut/config.py` were tuned for "keep at least 97% of rally time":
+
+| Chunk | Rallies lost | Rally time kept | Dead time cut | Best possible cut* | Output length |
+|---|---|---|---|---|---|
+| 120056_chunk-0001 | 0 of 28 | 99.3% | 12% | 69% | 95% of original |
+| 123328_chunk-0002 | 0 of 19 | 99.1% | 40% | 84% | 77% of original |
+| 123328_chunk-0004 | 0 of 22 | 93.0% | 63% | 77% | 69% of original |
+
+These settings were picked on the same 3 chunks. When tuned on 2 chunks and tested on the third, rally time kept was 99%, 99% and 91%. So expect some points to be clipped on new videos, mostly far-side shots the ball tracker cannot see (the far ball is about 1 px at its input size).
+
+### Original two videos, trained model (`--method model`)
 We have two labelled videos from the same court. Each one was scored with a model trained only on the *other* video:
 
 | Video | Rallies lost | Rally time kept | Rally + pre-serve kept | Dead time cut | Best possible cut* | Output length |
@@ -184,7 +219,7 @@ autocut/            the code (cli.py is the entry point)
 weights/court.pt    court keypoint network weights
 models/             the trained play/dead model
 courts/             saved court calibrations (+ overlay check images)
-labels/             rally labels (CSV: start,end,kind)
+labels/             rally labels (CSV: start,end,kind); labels/ball/ ball clicks
 tests/              pytest suite
 ```
 
@@ -192,3 +227,4 @@ tests/              pytest suite
 - The court network (`autocut/court/track_net.py`), its weights (`weights/court.pt`), the homography search and the court reference come from [AymenMB/Tennis-Match-Analysis-](https://github.com/AymenMB/Tennis-Match-Analysis-), which built on [yastrebksv/TennisCourtDetector](https://github.com/yastrebksv/TennisCourtDetector). **The weights' licence has not been confirmed. Check it before any commercial use.**
 - The feet-in-court player filter is based on [Chaganti-Reddy/Tennis-Analysis-YOLOV8](https://github.com/Chaganti-Reddy/Tennis-Analysis-YOLOV8). It is reimplemented without Ultralytics.
 - The detect → join → drop-short segment idea comes from [lwc-alex/tennis-rally-detector](https://github.com/lwc-alex/tennis-rally-detector).
+- The ball weights for `--method rules` (`weights/ball_tracknet.pt`, not committed) come from [yastrebksv/TrackNet](https://github.com/yastrebksv/TrackNet). That repository has no licence file, so **they are not cleared for product use**. `autocut label-ball` exists to replace them with a model trained on our own labels.

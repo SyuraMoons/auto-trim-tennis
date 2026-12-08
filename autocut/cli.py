@@ -149,6 +149,16 @@ def main(argv=None):
     lb.add_argument("-o", "--out", help="labels CSV path (default labels/<video>.csv)")
     lb.set_defaults(func=lambda a: __import__("autocut.label", fromlist=["run"]).run(a.video, a.out))
 
+    lbb = sub.add_parser("label-ball", help="click the ball in short clips, for training our own ball model "
+                                            "(saved to labels/ball/<video>.csv)")
+    lbb.add_argument("video")
+    lbb.add_argument("--court-id", help="enables Z (zoom on the far half)")
+    lbb.add_argument("--labels", help="rally labels CSV used to pick clips (default labels/<video>.csv)")
+    lbb.add_argument("-n", "--clips", type=int, default=20, help="clips to pick on first run (default 20)")
+    lbb.add_argument("-o", "--out", help="ball labels CSV path (default labels/ball/<video>.csv)")
+    lbb.set_defaults(func=lambda a: __import__("autocut.label_ball", fromlist=["run"]).run(
+        a.video, a.labels, a.out, a.clips, a.court_id))
+
     tr = sub.add_parser("train", help="train the play/dead model from labelled videos")
     tr.add_argument("--example", nargs="+", action="append", required=True, metavar="ARG",
                     help="VIDEO COURT_ID [LABELS_CSV]; repeat for each labelled video")
