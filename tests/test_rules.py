@@ -66,3 +66,18 @@ def test_rule_segments_keeps_rally_and_its_serve_setup_only():
     assert len(segs) == 1
     s, e = segs[0]
     assert 48 <= s <= 52 and 75 <= e <= 79
+
+
+def test_long_serve_setup_is_kept_even_without_a_ball():
+    from dataclasses import replace
+    dur = 120.0
+    bt = np.arange(0, dur, 8 / 30)
+    no_ball = ball(bt, [None] * len(bt))
+    pt = np.arange(0, dur, 0.5)
+    at_baselines = [(0.5, BASELINE_M), (-0.5, -BASELINE_M)]
+    long_setup = [at_baselines if 30 <= tt < 45 else [(3.0, 2.0)] for tt in pt]
+    short_setup = [at_baselines if 30 <= tt < 35 else [(3.0, 2.0)] for tt in pt]
+    (s, e), = rule_segments(people(pt, long_setup), no_ball, MASK, dur, CFG)[0]
+    assert 28 <= s <= 32 and 44 <= e <= 48
+    assert rule_segments(people(pt, short_setup), no_ball, MASK, dur, CFG)[0] == []
+    assert rule_segments(people(pt, long_setup), no_ball, MASK, dur, replace(CFG, setup_alone_s=0))[0] == []

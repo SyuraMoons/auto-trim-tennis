@@ -3,7 +3,9 @@
 1. Rallies: a moving ball inside the ball area is seen often (density over `ball_win_s`, with hysteresis).
 2. Pre-serve: each rally start is extended back while the serve setup holds: someone standing still at each
    baseline (server and receiver), up to `preserve_max_s`.
-3. Pad, then merge close segments.
+3. A serve setup lasting `setup_alone_s` or more is kept even when no ball is seen (a point the ball tracker
+   missed completely).
+4. Pad, then merge close segments.
 
 Court coordinates are metres, origin at the court centre, +y towards the near baseline (see activity/persons.py).
 """
@@ -106,6 +108,8 @@ def rule_segments(sig, ball, mask, duration, cfg):
     spans, bt, dens = rally_spans(ball, mask, cfg)
     setup = serve_setup(sig, cfg)
     ext = extend_over_setup(spans, sig["pt"], setup, cfg)
-    segs = [(max(0.0, s - cfg.pad_pre_s), min(duration, e + cfg.pad_post_s)) for s, e in ext]
+    if cfg.setup_alone_s > 0:
+        ext += [(s, e) for s, e in runs(sig["pt"], setup) if e - s >= cfg.setup_alone_s]
+    segs = sorted((max(0.0, s - cfg.pad_pre_s), min(duration, e + cfg.pad_post_s)) for s, e in ext)
     return merge(segs, cfg.rule_merge_gap_s), {"rallies": spans, "extended": ext, "bt": bt, "density": dens,
                                                "setup": setup}
