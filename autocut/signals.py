@@ -59,6 +59,28 @@ def extract(video, calib, cfg, log=print, use_cache=True):
     return sig
 
 
+def ball_cache_path(video, cfg):
+    st = os.stat(video)
+    key = f"{os.path.abspath(video)}|{st.st_size}|{st.st_mtime}|ball|{cfg.ball_stride}|{cfg.ball_heat_thr}"
+    stem = os.path.splitext(os.path.basename(video))[0]
+    return os.path.join(CACHE_DIR, f"{stem}_{hashlib.sha1(key.encode()).hexdigest()[:10]}_ball.npz")
+
+
+def extract_ball(video, cfg, log=print, use_cache=True):
+    """Ball positions (slow: about 0.7x real time on an M-series Mac), cached separately from the other signals."""
+    from .activity.ball import ball_signal
+    path = ball_cache_path(video, cfg)
+    if use_cache and os.path.exists(path):
+        log(f"ball: cached ({os.path.basename(path)})")
+        z = np.load(path)
+        return {k: z[k] for k in z.files}
+    log("ball: tracking ...")
+    sig = ball_signal(video, cfg, log)
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    np.savez(path, **sig)
+    return sig
+
+
 def people_lists(sig):
     """Unpack the flat people array back into one list of (x_m, y_m) per sample."""
     out, i = [], 0

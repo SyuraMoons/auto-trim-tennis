@@ -9,3 +9,5 @@ __pycache__/
 .DS_Store
 *.mp4
 *.mov
+weights/ball_tracknet.pt
+video_data/
