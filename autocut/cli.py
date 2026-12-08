@@ -74,20 +74,39 @@ def cmd_train(args):
     print(f"model saved: {args.model}")
 
 
+def run_rules(video, calib, log=print):
+    """Rule-based segments (ball + serve setup). Returns (segments, info)."""
+    from .activity.ball import ball_area_mask
+    from .rules import rule_segments
+    from .signals import extract, extract_ball
+    cfg = Config()
+    info = probe(video)
+    sig = extract(video, calib, cfg, log)
+    ball = extract_ball(video, cfg, log)
+    segs, _ = rule_segments(sig, ball, ball_area_mask(calib, cfg), info.duration, cfg, calib["homography"])
+    return segs, {"duration": info.duration, "has_audio": info.has_audio}
+
+
 def cmd_run(args):
     import time
-    from . import model
     from .render import render
     t0 = time.time()
-    bundle = model.load(args.model)
     calib = cal.load(args.court_id)
-    segs, info = model.predict(bundle, args.video, calib)
+    if args.method == "rules":
+        segs, info = run_rules(args.video, calib)
+        source = {"method": "rules"}
+    else:
+        from . import model
+        bundle = model.load(args.model)
+        segs, info = model.predict(bundle, args.video, calib)
+        source = {"method": "model", "model_trained_on": bundle["trained_on"]}
     out = args.output or os.path.splitext(args.video)[0] + "_trimmed.mp4"
     seg_path = os.path.splitext(out)[0] + ".segments.json"
     kept = sum(e - s for s, e in segs)
+    os.makedirs(os.path.dirname(os.path.abspath(seg_path)), exist_ok=True)
     with open(seg_path, "w") as f:
         json.dump({"video": os.path.abspath(args.video), "duration_s": round(info["duration"], 2),
-                   "output_s": round(kept, 2), "model_trained_on": bundle["trained_on"],
+                   "output_s": round(kept, 2), **source,
                    "segments": [[round(s, 2), round(e, 2)] for s, e in segs]}, f, indent=2)
     print(f"{len(segs)} segments, keeping {kept:.0f}s of {info['duration']:.0f}s ({kept / info['duration']:.0%})")
     print(f"segments: {seg_path}")
@@ -130,6 +149,16 @@ def main(argv=None):
     lb.add_argument("-o", "--out", help="labels CSV path (default labels/<video>.csv)")
     lb.set_defaults(func=lambda a: __import__("autocut.label", fromlist=["run"]).run(a.video, a.out))
 
+    lbb = sub.add_parser("label-ball", help="click the ball in short clips, for training our own ball model "
+                                            "(saved to labels/ball/<video>.csv)")
+    lbb.add_argument("video")
+    lbb.add_argument("--court-id", help="enables Z (zoom on the far half)")
+    lbb.add_argument("--labels", help="rally labels CSV used to pick clips (default labels/<video>.csv)")
+    lbb.add_argument("-n", "--clips", type=int, default=20, help="clips to pick on first run (default 20)")
+    lbb.add_argument("-o", "--out", help="ball labels CSV path (default labels/ball/<video>.csv)")
+    lbb.set_defaults(func=lambda a: __import__("autocut.label_ball", fromlist=["run"]).run(
+        a.video, a.labels, a.out, a.clips, a.court_id))
+
     tr = sub.add_parser("train", help="train the play/dead model from labelled videos")
     tr.add_argument("--example", nargs="+", action="append", required=True, metavar="ARG",
                     help="VIDEO COURT_ID [LABELS_CSV]; repeat for each labelled video")
@@ -142,6 +171,9 @@ def main(argv=None):
     r.add_argument("video")
     r.add_argument("--court-id", required=True)
     r.add_argument("-o", "--output", help="trimmed video path (default <video>_trimmed.mp4)")
+    r.add_argument("--method", choices=("model", "rules"), default="model",
+                   help="model: trained play/dead model; rules: ball tracking + serve setup, no training needed "
+                        "(needs weights/ball_tracknet.pt)")
     r.add_argument("--model", default=os.path.join(cal.ROOT, "models", "autocut_model.joblib"))
     r.add_argument("--segments-only", action="store_true", help="write the segments JSON, skip rendering")
     r.set_defaults(func=cmd_run)
