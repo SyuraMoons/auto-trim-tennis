@@ -159,8 +159,10 @@ def main(argv=None):
     lbb.add_argument("--labels", help="rally labels CSV used to pick clips (default labels/<video>.csv)")
     lbb.add_argument("-n", "--clips", type=int, default=20, help="clips to pick on first run (default 20)")
     lbb.add_argument("-o", "--out", help="ball labels CSV path (default labels/ball/<video>.csv)")
+    lbb.add_argument("--test", action="store_true",
+                     help="a ball test video: pick clips without looking at where the old ball tracker misses")
     lbb.set_defaults(func=lambda a: __import__("autocut.label_ball", fromlist=["run"]).run(
-        a.video, a.labels, a.out, a.clips, a.court_id))
+        a.video, a.labels, a.out, a.clips, a.court_id, test=a.test))
 
     tr = sub.add_parser("train", help="train the play/dead model from labelled videos")
     tr.add_argument("--example", nargs="+", action="append", required=True, metavar="ARG",

@@ -57,3 +57,19 @@ def test_ball_labels_roundtrip(tmp_path):
 def test_video_stem_prefixes_recorder_chunks():
     assert video_stem("video_data/court1-pos1_20261205-120056:/chunk-0001.mp4") == "court1-pos1_20261205-120056_chunk-0001"
     assert video_stem("clips/VID_1.mp4") == "VID_1"
+
+
+def test_pick_clips_takes_serve_moments_and_prefers_short_points():
+    fps, dur = 30.0, 600.0
+    long_r = [(s, s + 15.0) for s in np.arange(10, 300, 30)]
+    short_r = [(s, s + 4.0) for s in np.arange(310, 590, 30)]
+    rallies = long_r + short_r
+    a = pick_clips(dur, fps, rallies, n=20, seed=0)
+    host = [next((s for s, e in rallies if s <= f / fps and f / fps + CLIP_S <= e), None) for f in a]
+    at_serve = [h is not None and 0.5 <= f / fps - h <= 3.5 for f, h in zip(a, host)]
+    assert sum(at_serve) >= 6
+    # short points get more clips than they would without the boost
+    def n_short(w):
+        return sum(sum(any(s <= f / fps and f / fps + CLIP_S <= e for s, e in short_r)
+                       for f in pick_clips(dur, fps, rallies, n=20, seed=k, short_weight=w)) for k in range(5))
+    assert n_short(3.0) > n_short(1.0)
