@@ -11,3 +11,4 @@ __pycache__/
 *.mov
 weights/ball_tracknet.pt
 video_data/
+labels/*.todo.csv
