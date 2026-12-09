@@ -37,25 +37,41 @@ def ball_labels_path(video):
 
 # ---------------------------------------------------------------- clips
 
-def pick_clips(duration, fps, rallies, warmups=(), miss_share=None, n=20, rally_share=0.7, clip_s=CLIP_S, seed=0):
+def pick_clips(duration, fps, rallies, warmups=(), miss_share=None, n=20, rally_share=0.7, serve_share=0.3,
+               clip_s=CLIP_S, seed=0, serve_window=(0.5, 3.5), short_s=5.0, short_weight=3.0):
     """Clip start frames, sorted. About `rally_share` of the clips lie inside rallies, the rest in dead time
-    (outside rallies and warm-up, 1 s away from them). miss_share(s, e) -> share of ball samples with no
-    detection; rally clips are weighted 1 + 3 * that share. Without rally labels clips are spread evenly."""
+    (outside rallies and warm-up, 1 s away from them).
+
+    Of the rally clips, `serve_share` (of all clips) start `serve_window` seconds after a rally's start: a rally
+    label starts at the serve setup, so these clips hold the toss and the serve, where the old tracker is blind.
+    The other rally clips come from later in the rallies. Rallies shorter than `short_s` (aces, faults, quick
+    errors) are weighted `short_weight` times.
+    miss_share(s, e) -> share of ball samples with no detection; when given, rally clips are also weighted
+    1 + 3 * that share (leave it out for a test video, so the test is not tilted against the old tracker).
+    Without rally labels clips are spread evenly."""
     rng = np.random.default_rng(seed)
     starts = np.arange(0.0, max(0.0, duration - clip_s), 0.5)
     play = list(rallies) + list(warmups)
-    in_rally = np.array([any(s <= c and c + clip_s <= e for s, e in rallies) for c in starts], bool)
+    host = [next(((s, e) for s, e in rallies if s <= c and c + clip_s <= e), None) for c in starts]
+    in_rally = np.array([h is not None for h in host], bool)
+    in_serve = np.array([h is not None and serve_window[0] <= c - h[0] <= serve_window[1]
+                         for c, h in zip(starts, host)], bool)
     in_dead = np.array([all(c + clip_s < s - 1.0 or c > e + 1.0 for s, e in play) for c in starts], bool)
     if not len(rallies):
-        in_rally, in_dead, rally_share = np.zeros(len(starts), bool), np.ones(len(starts), bool), 0.0
+        in_rally = in_serve = np.zeros(len(starts), bool)
+        in_dead, rally_share, serve_share = np.ones(len(starts), bool), 0.0, 0.0
+
+    weights = np.array([0.0 if h is None else short_weight if h[1] - h[0] < short_s else 1.0 for h in host])
+    if miss_share is not None:
+        weights *= np.array([1.0 + 3.0 * miss_share(c, c + clip_s) for c in starts])
 
     chosen = []
 
-    def take(mask, k, weights=None):
+    def take(mask, k, w=None):
         idx = np.where(mask)[0]
         if not len(idx) or k <= 0:
             return
-        w = np.ones(len(idx)) if weights is None else weights[idx]
+        w = np.ones(len(idx)) if w is None else w[idx]
         got = 0
         for i in rng.choice(idx, size=len(idx), replace=False, p=w / w.sum()):
             if all(abs(starts[i] - c) >= clip_s for c in chosen):
@@ -64,11 +80,9 @@ def pick_clips(duration, fps, rallies, warmups=(), miss_share=None, n=20, rally_
                 if got == k:
                     return
 
-    k_rally = int(round(n * rally_share))
-    weights = None
-    if miss_share is not None and in_rally.any():
-        weights = np.array([1.0 + 3.0 * miss_share(c, c + clip_s) if r else 0.0 for c, r in zip(starts, in_rally)])
-    take(in_rally, k_rally, weights)
+    k_serve = int(round(n * min(serve_share, rally_share)))
+    take(in_serve, k_serve, weights)
+    take(in_rally & ~in_serve, int(round(n * rally_share)) - len(chosen), weights)
     take(in_dead, n - len(chosen))
     return sorted(int(round(c * fps)) for c in chosen)
 
@@ -155,7 +169,8 @@ def _far_box(calib, size, air_px=250, margin=120):
     return x0, y0, x1, y1
 
 
-def run(video, rally_labels=None, out=None, n_clips=20, court_id=None, seed=0):
+def run(video, rally_labels=None, out=None, n_clips=20, court_id=None, seed=0, test=False):
+    """test=True: a ball *test* video; clips are picked without looking at where the old tracker misses."""
     from .label import labels_path, load_labels
     path = out or ball_labels_path(video)
     clips_path = os.path.splitext(path)[0] + ".clips.json"
@@ -174,11 +189,12 @@ def run(video, rally_labels=None, out=None, n_clips=20, court_id=None, seed=0):
         rallies = load_labels(lp, "rally") if lp else []
         warm = load_labels(lp, "warmup") if lp else []
         print(f"rally labels: {lp or 'none (clips spread evenly)'}")
-        starts = pick_clips(n_frames / fps, fps, rallies, warm, _miss_share_from_cache(video), n_clips, seed=seed)
+        miss = None if test else _miss_share_from_cache(video)
+        starts = pick_clips(n_frames / fps, fps, rallies, warm, miss, n_clips, seed=seed)
         os.makedirs(os.path.dirname(clips_path), exist_ok=True)
         with open(clips_path, "w") as f:
             json.dump({"video": os.path.abspath(video), "fps": fps, "clip_frames": clip_n, "starts": starts,
-                       "rally_labels": lp}, f, indent=1)
+                       "rally_labels": lp, "test": test}, f, indent=1)
     if not starts:
         raise SystemExit("no clips to label")
 

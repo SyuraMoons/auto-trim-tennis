@@ -168,7 +168,12 @@ We want our own ball model: higher resolution on the far half, and licence-clean
 ```bash
 autocut label-ball "video_data/court1-pos1_20261205-120056:/chunk-0001.mp4" --court-id court1-pos1
 ```
-- On the first run it picks 20 clips of 2 s each (about 70% inside rallies, 30% in dead time). They are saved in `labels/ball/<video>.clips.json`, so every session shows the same clips.
+- On the first run it picks 20 clips of 2 s each, saved in `labels/ball/<video>.clips.json` so every session shows the same clips:
+  - 6 serve clips: 0.5–3.5 s after a point starts, so they hold the toss and the serve.
+  - 8 clips from later in the points.
+  - 6 dead-time clips.
+
+  Short points (under 5 s: aces, faults, quick errors) are picked 3 times as often, and so are moments where the old ball tracker sees nothing.
 - It resumes at the first clip with nothing labelled yet.
 - Click the ball every few frames: at each hit, each bounce and the top of the arc. The frames in between are filled in on a straight line (yellow in the frame strip; clicked frames are green). Step through with `,` / `.` and click again wherever the filled position is off.
 - `N` = no ball in this frame. Two `N` frames fill the frames between them, and the same goes for `O`. `O` = ball hidden or unsure; these frames are left out of training.
@@ -176,7 +181,11 @@ autocut label-ball "video_data/court1-pos1_20261205-120056:/chunk-0001.mp4" --co
 - A magnifier follows the mouse.
 - It saves every time you change clip and when you quit (`Q`), to `labels/ball/<video>.csv`.
 
-Chunk `123328_chunk-0004` is the test set: label it too, but it is never used for training.
+Chunk `123328_chunk-0004` is the test set. Label it too, with `--test`, but it is never used for training:
+```bash
+autocut label-ball "video_data/court1-pos1_20261205-123328:/chunk-0004.mp4" --court-id court1-pos1 --test
+```
+`--test` picks its clips without looking at where the old tracker misses, so the comparison with the old tracker stays fair.
 
 ---
 
