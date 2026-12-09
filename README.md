@@ -114,6 +114,8 @@ Labels save automatically to `labels/new_court_video.csv`. You can quit and cont
 | `S` | rally **start**: when the server tosses the ball |
 | `E` | rally **end**: when the ball is dead (out, net, missed, or a second bounce) |
 | `W` | start / end of the **pre-serve routine** (bouncing the ball before serving) |
+| `P` | start / end of **ball passing**: the ball moves but there is no point (feeding, hitting balls back to the server, pickups) |
+| `V` | the moment the **serve is hit** (optional) |
 | `U` | undo the last mark |
 | `←` `→` or `A` `D` | jump back / forward 1 s |
 | `J` `L` | jump back / forward 5 s |
@@ -125,6 +127,22 @@ Labelling rules, so everyone labels the same way:
 - A rally **starts at the server's ball toss** and **ends when the ball is dead**.
 - Warm-up hitting before the match is **not** a rally. Don't mark it.
 - Use `W` around the pre-serve routine. It is kept in the output.
+- Use `P` whenever the ball is moving between points. It is cut, and it teaches the model what "ball moving but no point" looks like.
+- Anything you don't mark counts as dead time.
+
+**Review mode: check suggestions instead of starting from zero.** Suggested spans (for example from Claude) can be loaded as a draft:
+```bash
+autocut label "video_data/court1-pos1_20261205-123328:/chunk-0000.mp4" \
+  --suggest out/suggest/court1-pos1_20261205-123328_chunk-0000.csv
+```
+- Suggestions show as a purple row above the timeline. **A suggestion is never a label until you decide it:**
+  - `N` jumps to 2 s before the next one.
+  - `Y` accepts it as it is.
+  - `X` rejects it.
+  - If its start or end is wrong, mark the rally yourself with `S`/`E` (or `P` if it was ball passing). That replaces the suggestion.
+- Still watch the parts with no suggestion: a suggestion list can miss points.
+- Undecided suggestions wait in `labels/<video>.todo.csv`, so you can quit and resume.
+- Each saved span has a `src` column: `human` (your own mark) or `reviewed` (an accepted suggestion).
 
 **Step 2: retrain, using every labelled video** (old ones included). Each `--example` is `VIDEO COURT_ID`:
 ```bash
@@ -219,7 +237,7 @@ autocut/            the code (cli.py is the entry point)
 weights/court.pt    court keypoint network weights
 models/             the trained play/dead model
 courts/             saved court calibrations (+ overlay check images)
-labels/             rally labels (CSV: start,end,kind); labels/ball/ ball clicks
+labels/             rally / passing / serve labels (CSV: start,end,kind,src); labels/ball/ ball clicks
 tests/              pytest suite
 ```
 

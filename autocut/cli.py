@@ -144,10 +144,13 @@ def main(argv=None):
     c.add_argument("--force", action="store_true", help="save even if the quality gate fails")
     c.set_defaults(func=cmd_calibrate)
 
-    lb = sub.add_parser("label", help="watch a video and mark rally start/end (saved to labels/<video>.csv)")
+    lb = sub.add_parser("label", help="watch a video and mark rallies, ball passing and serves "
+                                      "(saved to labels/<video>.csv)")
     lb.add_argument("video")
     lb.add_argument("-o", "--out", help="labels CSV path (default labels/<video>.csv)")
-    lb.set_defaults(func=lambda a: __import__("autocut.label", fromlist=["run"]).run(a.video, a.out))
+    lb.add_argument("--suggest", help="CSV of suggested spans (start,end,kind) to review: each one becomes a "
+                                      "label only when you accept it")
+    lb.set_defaults(func=lambda a: __import__("autocut.label", fromlist=["run"]).run(a.video, a.out, a.suggest))
 
     lbb = sub.add_parser("label-ball", help="click the ball in short clips, for training our own ball model "
                                             "(saved to labels/ball/<video>.csv)")
