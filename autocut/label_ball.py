@@ -18,6 +18,7 @@ import cv2
 import numpy as np
 
 from .calibrate import ROOT
+from .label import video_stem
 
 NONE, VISIBLE, UNSURE = 0, 1, 2
 MAX_INTERP = 15          # frames; longer gaps are left unlabelled (a ball path is not straight for long)
@@ -28,13 +29,6 @@ HELP = [
     "CLICK ball here   N no ball   O hidden/unsure   X clear frame   U undo   SPACE play/pause clip",
     ", / . frame   [ / ] clip   M motion view   Z far-half zoom   Q save + quit",
 ]
-
-
-def video_stem(video):
-    """labels name for a video; recorder chunks (dir/chunk-0001.mp4) get the recording dir as prefix."""
-    stem = os.path.splitext(os.path.basename(video))[0]
-    parent = os.path.basename(os.path.dirname(os.path.abspath(video))).rstrip(":")
-    return f"{parent}_{stem}" if stem.startswith("chunk-") and parent else stem
 
 
 def ball_labels_path(video):
