@@ -56,7 +56,7 @@ class Config:
     still_m: float = 1.5              # moved less than this in 1 s = standing still
     clutter_share: float = 0.6        # a 0.5 m cell occupied this often is furniture (a server's spot is ~25%)
     preserve_max_s: float = 6.0       # extend a rally back over the serve setup by at most this
-    preserve_gap_s: float = 1.0       # tolerate setup dropouts this long
+    preserve_gap_s: float = 1.0       # tolerate setup dropouts this long (extension and setup-alone)
     setup_alone_s: float = 10.0       # a serve setup this long is kept even with no ball seen (0 = off)
     rule_pad_post_s: float = 2.5      # rule method: padding after a rally (pad_pre_s is shared)
     rule_merge_gap_s: float = 3.0

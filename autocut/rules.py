@@ -7,7 +7,8 @@
    to the server between points move slower than rally shots), unless a serve setup of `setup_protect_s` or
    more leads into it (a real point the tracker barely saw).
 3. A serve setup lasting `setup_alone_s` or more is kept even when no ball is seen (a point the ball tracker
-   missed completely).
+   missed completely: aces, faults, quick errors). Setup dropouts up to `preserve_gap_s` are bridged first, as in
+   step 2: the person detector loses a still player for a sample every few seconds.
 4. Pad, then merge close segments.
 
 Court coordinates are metres, origin at the court centre, +y towards the near baseline (see activity/persons.py).
@@ -133,7 +134,7 @@ def rule_segments(sig, ball, mask, duration, cfg, homography=None):
         ext = [(s2, e2) for (s, e), (s2, e2) in zip(spans, ext)
                if (fast & (bt >= s) & (bt <= e)).sum() >= cfg.ball_fast_min or s - s2 >= cfg.setup_protect_s]
     if cfg.setup_alone_s > 0:
-        ext += [(s, e) for s, e in runs(sig["pt"], setup) if e - s >= cfg.setup_alone_s]
+        ext += [(s, e) for s, e in merge(runs(sig["pt"], setup), cfg.preserve_gap_s) if e - s >= cfg.setup_alone_s]
     segs = sorted((max(0.0, s - cfg.pad_pre_s), min(duration, e + cfg.rule_pad_post_s)) for s, e in ext)
     return merge(segs, cfg.rule_merge_gap_s), {"rallies": spans, "extended": ext, "bt": bt, "density": dens,
                                                "setup": setup}
