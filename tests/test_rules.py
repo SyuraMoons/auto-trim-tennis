@@ -2,6 +2,7 @@ import numpy as np
 
 from autocut.config import Config
 from autocut.rules import BASELINE_M, extend_over_setup, moving_ball, rule_segments, serve_setup
+from autocut.segment import runs
 
 CFG = Config()
 MASK = np.zeros((1080, 1920), np.uint8)
@@ -104,3 +105,20 @@ def test_slow_fed_ball_span_is_dropped_but_fast_rally_is_kept():
     # the same slow span right after an 8 s serve setup is a real point the tracker barely saw: kept
     ready = people(pt, [[(0.5, BASELINE_M), (-0.5, -BASELINE_M)] if 62 <= t < 70 else [] for t in pt])
     assert len(rule_segments(ready, ball(bt, xy), MASK, dur, CFG, H)[0]) == 2
+
+
+def test_setup_alone_bridges_short_dropouts_but_not_real_breaks():
+    dur = 120.0
+    bt = np.arange(0, dur, 8 / 30)
+    no_ball = ball(bt, [None] * len(bt))
+    pt = np.arange(0, dur, 0.5)
+    at_baselines = [(0.5, BASELINE_M), (-0.5, -BASELINE_M)]
+    # a 15 s setup where the detector loses the server for one sample every 4 s: pieces under setup_alone_s
+    flicker = [[at_baselines[1]] if 30 <= tt < 45 and round(tt * 2) % 8 == 0
+               else at_baselines if 30 <= tt < 45 else [(3.0, 2.0)] for tt in pt]
+    assert max(e - s for s, e in runs(pt, serve_setup(people(pt, flicker), CFG))) < CFG.setup_alone_s
+    (s, e), = rule_segments(people(pt, flicker), no_ball, MASK, dur, CFG)[0]
+    assert 28 <= s <= 32 and 44 <= e <= 48
+    # two 7 s setups 4 s apart (players walked off in between) stay two short setups: dropped
+    split = [at_baselines if 30 <= tt < 37 or 41 <= tt < 48 else [(3.0, 2.0)] for tt in pt]
+    assert rule_segments(people(pt, split), no_ball, MASK, dur, CFG)[0] == []
