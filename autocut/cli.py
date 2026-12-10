@@ -87,12 +87,35 @@ def run_rules(video, calib, log=print):
     return segs, {"duration": info.duration, "has_audio": info.has_audio}
 
 
+def run_combined(video, calib, log=print):
+    """The default: rules on the combined ball (TrackNet + our far-half ball model), cut further by the student.
+    Returns (segments, info)."""
+    from . import student as st
+    from .activity.ball import ball_area_mask
+    from .ballnet import combined_ball
+    from .rules import rule_segments
+    from .signals import extract
+    cfg = Config()
+    info = probe(video)
+    bundle = st.load()
+    mask = ball_area_mask(calib, cfg)
+    sig = extract(video, calib, cfg, log)
+    ball = combined_ball(video, calib, mask, cfg, log)
+    rules, dbg = rule_segments(sig, ball, mask, info.duration, cfg, calib["homography"])
+    ch = st.inputs(video, calib, sig, dbg, info.duration, log)
+    segs = st.intersect(rules, st.segments_of(ch, bundle["student"].prob(ch), bundle["segments"]))
+    return segs, {"duration": info.duration, "has_audio": info.has_audio, "trained_on": bundle["trained_on"]}
+
+
 def cmd_run(args):
     import time
     from .render import render
     t0 = time.time()
     calib = cal.load(args.court_id)
-    if args.method == "rules":
+    if args.method == "combined":
+        segs, info = run_combined(args.video, calib)
+        source = {"method": "combined", "name": "Combined", "student_trained_on": info["trained_on"]}
+    elif args.method == "rules":
         segs, info = run_rules(args.video, calib)
         source = {"method": "rules"}
     else:
@@ -176,9 +199,11 @@ def main(argv=None):
     r.add_argument("video")
     r.add_argument("--court-id", required=True)
     r.add_argument("-o", "--output", help="trimmed video path (default <video>_trimmed.mp4)")
-    r.add_argument("--method", choices=("model", "rules"), default="model",
-                   help="model: trained play/dead model; rules: ball tracking + serve setup, no training needed "
-                        "(needs weights/ball_tracknet.pt)")
+    r.add_argument("--method", choices=("combined", "rules", "model"), default="combined",
+                   help="combined (default): the rules on TrackNet + our own far-half ball model, cut further by "
+                        "the learned play/dead student (needs weights/ball_tracknet.pt, weights/ballnet.pt and "
+                        "models/combined_student.joblib); rules: ball tracking + serve setup only; "
+                        "model: the old trained play/dead model")
     r.add_argument("--model", default=os.path.join(cal.ROOT, "models", "autocut_model.joblib"))
     r.add_argument("--segments-only", action="store_true", help="write the segments JSON, skip rendering")
     r.set_defaults(func=cmd_run)
@@ -188,18 +213,20 @@ def main(argv=None):
     ev.add_argument("--labels", help="labels CSV (default labels/<video>.csv)")
     ev.set_defaults(func=cmd_eval)
 
-    rv = sub.add_parser("review", help="open a page in the browser: the video with your labels and the result "
-                                       "(what was kept and cut); edit the result and export it")
-    rv.add_argument("video")
-    rv.add_argument("--segments", metavar="FILE",
-                    help="the .segments.json written by `run`: the result to check and edit")
-    rv.add_argument("--labels", help="labels CSV (default labels/<video>.csv if it exists)")
-    rv.add_argument("--port", type=int, default=0, help="local port (default: any free port)")
+    rv = sub.add_parser("review", help="open one page in the browser for many videos: each video with your "
+                                       "labels and its results side by side; edit a result and export it")
+    rv.add_argument("paths", nargs="+", metavar="PATH",
+                    help="folders or files of .segments.json results (grouped by the video each was made from), "
+                         "or one video file with --segments")
+    rv.add_argument("--segments", metavar="FILE", action="append", default=[],
+                    help="with a video: a .segments.json result of it (repeat to compare; FILE=name names it)")
+    rv.add_argument("--labels", help="labels CSV, with one video (default labels/<video>.csv if it exists)")
+    rv.add_argument("--port", type=int, help="local port (default 8765, or any free port if that is taken)")
     rv.add_argument("--no-open", action="store_true", help="print the address instead of opening the browser")
-    rv.add_argument("--edit-out", help="where your edits are saved (default out/review/<video>_edited.segments.json; "
-                                       "Export writes the .mp4 next to it)")
+    rv.add_argument("--edit-out", help="with one video and one result: where your edits are saved (default "
+                                       "out/review/<video>_<result>_edited.segments.json; Export writes the .mp4 next to it)")
     rv.set_defaults(func=lambda a: __import__("autocut.review", fromlist=["run"]).run(
-        a.video, [a.segments] if a.segments else [], a.labels, a.port, not a.no_open, a.edit_out))
+        a.paths, a.segments, a.labels, a.port, not a.no_open, a.edit_out))
 
     args = p.parse_args(argv)
     args.func(args)

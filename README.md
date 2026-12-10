@@ -47,7 +47,8 @@ source .venv/bin/activate
 ```
 After that, the `autocut` command works.
 
-> The first time you trim a video, it downloads a person-detection model (about 75 MB) from PyTorch. This only happens once.
+> The first time you trim a video, it downloads a person-detection model (about 75 MB) and an image model
+> (ConvNeXt-Tiny, about 110 MB) from PyTorch. This only happens once.
 
 ---
 
@@ -79,11 +80,26 @@ Then trim:
 autocut run path/to/match.mp4 --court-id my_court
 ```
 
-### C. Rule method: no training on the venue (used for court1)
+### C. How it decides what to cut: the combined method (default)
+`autocut run` uses the **combined** method unless you pick another one with `--method`:
+1. **Ball:** the TrackNet ball tracker, plus our own ball model (`weights/ballnet.pt`) wherever TrackNet sees
+   no ball. Ours is used only on the far half, where TrackNet loses the small far ball most.
+2. **Rules** on that ball signal and the serve setup (see below) decide what could be play.
+3. **A learned play/dead model** (`models/combined_student.joblib`) looks at the centre court 2 times a second
+   and cuts dead time the rules keep, such as balls hit back between points. Only what both keep is kept.
+
+It needs `weights/ball_tracknet.pt` (not in the repo, see "Where the code comes from"). The learned model
+was trained on 8 labelled court1 chunks, so it is best on court1. To retrain it on more labelled videos:
+```bash
+python -m autocut.student train --court-id court1-pos1 VIDEO [VIDEO ...]
+```
+
+### D. Rule method only
 `--method rules` uses ball tracking plus the serve setup (server and receiver standing still at the baselines). It needs only the court calibration, no labelled videos:
 ```bash
 autocut run path/to/chunk.mp4 --court-id court1-pos1 --method rules
 ```
+This was the app's method before the combined one.
 It needs the pretrained ball weights in `weights/ball_tracknet.pt`. Their licence is **not cleared**, so they are not in the repo (see "Where the code comes from"). Ball tracking runs at about 0.7× real time and is cached.
 
 ### What you get
@@ -94,30 +110,44 @@ It needs the pretrained ball weights in `weights/ball_tracknet.pt`. Their licenc
 
 To get only the JSON without rendering a video, add `--segments-only`.
 
-### D. Check a cut in the browser
+### E. Check a cut in the browser
 ```bash
-autocut review path/to/match.mp4 --segments match_trimmed.segments.json
+autocut review path/to/match.mp4 --segments match_trimmed.segments.json   # one video
+autocut review out/my_results/                                             # every result in a folder
 ```
-This opens a page with the video and two rows under it:
-- **Labels**: your labels (blue = point, orange = warm-up, yellow = balls hit back)
-- **Result**: green = kept, grey = cut, red = real play that was cut
+One page, on one local address (http://127.0.0.1:8765/ unless that port is taken), for all your videos.
+Give it folders or files of `.segments.json` results; each result is put under the video it was made
+from. To compare two methods on one video, give it both results (for example `--segments a.json
+--segments b.json`, or a folder that holds both). A result's name is its `"name"` field, or else its file
+name.
 
-The top timeline shows the whole video. The bottom one shows 30 s around the playhead.
+- **Videos** (left): every video with each result's length and how much dead time it cuts. Click one,
+  or press **[** and **]**, to switch.
+- **Timeline**: a **Labels** row (blue = point, orange = warm-up, yellow = balls hit back) and one row per
+  result (green = kept, grey = cut, red = real play that was cut). The top timeline shows the whole
+  video. The bottom one shows 30 s around the playhead.
+- **Comparison** (right): length, points kept, dead time cut, points missed and starts cut for each
+  result; green marks the better one. Below it, every point with a dot per result. Click a point to
+  jump to it, or tick **problems only**.
 
-If the video has labels (`labels/<video>.csv`), the right side shows the score and a list of every point, marked kept, start cut, only part kept, or missed. Click a point to jump to it.
+Click a result's name (in the player bar, the table or the timeline), or press **1**, **2** …, to play
+only what it keeps: the grey parts are skipped, so you see the trimmed video without rendering it. The
+clock then shows the time in the trimmed video. **Full video** (**0**) plays everything. The page
+remembers the result you chose when you switch videos. Click **Shortcuts** (or press **?**) to see all keys.
 
-**Result only** plays the video but skips the grey parts, so you see what the trimmed video shows without rendering it. The clock then shows the time in the trimmed video. **Full video** plays everything. Click **Shortcuts** (or press **?**) to see all keys.
-
-**Edit the result, like a video editor:**
+**Edit the chosen result, like a video editor:**
 - **Drag the edge** of a green part (easiest in the bottom, zoomed bar) to make it longer or shorter.
 - **I** marks the start of a range and **O** marks its end. Then **K** keeps the range or **X** cuts it.
 - **S** splits the green part at the playhead. Click a green part and press **Delete** to cut it.
 - **+ Keep** in the points list adds a point back, with 1.5 s before and after.
 - **⌘Z** undoes, **⇧⌘Z** redoes, **⌘S** saves. **,** and **.** step one frame. The reset button goes back to the result you opened.
 
-The score and the points list update as you edit.
+The numbers and the points list update as you edit.
 
-Your edit is saved to `out/review/<video>_edited.segments.json`, a normal segments file you can use with `autocut eval`. Next time you open the page, it starts from your saved edit. To save it somewhere else, use `--edit-out`. **Export video** renders it to `out/review/<video>_edited.mp4`.
+Each result's edit is saved to `out/review/<video>_<result>_edited.segments.json`, a normal segments
+file you can use with `autocut eval`. Next time you open the page, that result starts from your saved
+edit (marked ✎). With one video and one result, `--edit-out` saves it somewhere else. **Export video**
+renders it to the same name with `.mp4`.
 
 Edits change the cut, never the labels. Labels stay 100% human-made from scratch.
 
@@ -223,6 +253,25 @@ autocut label-ball "video_data/court1-pos1_20261205-123328:/chunk-0004.mp4" --co
 
 ## Current quality
 
+### Court1, combined method (default)
+Each chunk was scored with a learned model trained without that chunk (leave one out), against the rule
+method (the app before):
+
+| Chunk | Play kept: rules → combined | Dead time cut: rules → combined | Output length: rules → combined |
+|---|---|---|---|
+| 120056_chunk-0000 | 99.5% → 99.8% | 22% → 37% | 8:52 → 8:06 |
+| 120056_chunk-0001 | 99.3% → 99.5% | 17% → 32% | 9:13 → 8:34 |
+| 120056_chunk-0002 | 96.4% → 99.0% | 32% → 49% | 7:57 → 6:59 |
+| 123328_chunk-0000 | 99.8% → 96.8% | 11% → 45% | 9:21 → 7:14 |
+| 123328_chunk-0001 | 96.6% → 97.1% | 20% → 57% | 8:33 → 6:05 |
+| 123328_chunk-0002 | 99.0% → 96.4% | 41% → 71% | 7:37 → 5:47 |
+
+Over these 6 chunks, it cuts about twice the dead time (24% → 49%), keeps about the same play (98.6% → 98.2%), and
+misses no point (the rules missed 1). It cuts the first second of a serve more often (12 vs 5 points).
+Two chunks it never trained on: on 123328_chunk-0005 it is about equal to the rules; on 123328_chunk-0004 it
+keeps more play (99.0% vs 93.9%) and cuts less dead time (48% vs 64%). On the two older videos from another
+court, both methods cut almost nothing (balls hit back between points look like play there).
+
 ### Court1, rule method (`--method rules`)
 Three labelled 10-minute chunks. The settings in `autocut/config.py` were tuned for "keep at least 97% of rally time":
 
@@ -276,7 +325,8 @@ autocut/            the code (cli.py is the entry point)
   court/            court detection + homography
   activity/         motion and person signals
 weights/court.pt    court keypoint network weights
-models/             the trained play/dead model
+weights/ballnet.pt  our own ball model (fills TrackNet's far-half gaps)
+models/             the learned play/dead models (combined_student.joblib is the default's)
 courts/             saved court calibrations (+ overlay check images)
 labels/             rally / passing / serve labels (CSV: start,end,kind,src); labels/ball/ ball clicks
 tests/              pytest suite
@@ -287,3 +337,6 @@ tests/              pytest suite
 - The feet-in-court player filter is based on [Chaganti-Reddy/Tennis-Analysis-YOLOV8](https://github.com/Chaganti-Reddy/Tennis-Analysis-YOLOV8). It is reimplemented without Ultralytics.
 - The detect → join → drop-short segment idea comes from [lwc-alex/tennis-rally-detector](https://github.com/lwc-alex/tennis-rally-detector).
 - The ball weights for `--method rules` (`weights/ball_tracknet.pt`, not committed) come from [yastrebksv/TrackNet](https://github.com/yastrebksv/TrackNet). That repository has no licence file, so **they are not cleared for product use**. `autocut label-ball` exists to replace them with a model trained on our own labels.
+- Our ball model (`weights/ballnet.pt`) was trained here on our own ball clicks (`labels/ball/`).
+- The learned play/dead model uses torchvision's ConvNeXt-Tiny with ImageNet weights as a frozen image
+  feature extractor (downloaded by torchvision on first use).
