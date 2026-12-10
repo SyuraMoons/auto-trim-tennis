@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>autocut review</title>
+<style>
+  :root { --bg:#0f1012; --card:#17191c; --card2:#1e2024; --line:#2a2d32; --text:#ececee; --muted:#8a8f98;
+          --kept:#3ccf6e; --cut:#2a2d33; --lost:#ff5c5c; --rally:#5b8def; --warmup:#e8943a; --passing:#d8c53c;
+          --range:#b48cff; --accent:#3ccf6e; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:12px 20px; border-bottom:1px solid var(--line); }
+  header b { font-weight:600; }
+  header .file { color:var(--muted); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  header .grow { flex:1; }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:20px; max-width:1500px; margin:0 auto; padding:20px; }
+  @media (max-width:1000px) { main { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; }
+  .player { overflow:hidden; }
+  video { display:block; width:100%; max-height:58vh; background:#000; cursor:pointer; }
+  .controls { display:flex; align-items:center; gap:12px; padding:10px 14px; }
+  .time { font:600 17px ui-monospace,Menlo,monospace; font-variant-numeric:tabular-nums; }
+  .sub { color:var(--muted); font-size:13px; }
+  .grow { flex:1; }
+
+  button { display:inline-flex; align-items:center; gap:6px; background:var(--card2); color:var(--text);
+           border:1px solid var(--line); border-radius:8px; padding:6px 10px; font:inherit; font-size:13px; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:#3a3e45; background:#24272c; }
+  button:disabled { opacity:.35; cursor:default; }
+  button.icon { padding:6px; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#0b1a10; font-weight:600; }
+  button.primary:hover:not(:disabled) { background:#52dc82; border-color:#52dc82; }
+  button.ghost { background:none; border-color:transparent; color:var(--muted); }
+  button.ghost:hover:not(:disabled) { color:var(--text); background:var(--card2); }
+  svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  .play svg { width:18px; height:18px; }
+
+  .seg { display:inline-flex; background:var(--bg); border:1px solid var(--line); border-radius:9px; padding:2px; }
+  .seg button { border:0; background:none; color:var(--muted); padding:4px 12px; border-radius:7px; }
+  .seg button.on { background:var(--card2); color:var(--text); box-shadow:0 0 0 1px var(--line); }
+
+  .timeline { margin-top:16px; padding:12px 14px 10px; }
+  .timeline .head { display:flex; align-items:center; gap:14px; margin-bottom:6px; }
+  .legend { display:flex; flex-wrap:wrap; gap:12px; color:var(--muted); font-size:12px; }
+  .legend i { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; vertical-align:0; }
+  canvas { display:block; width:100%; }
+  #zoom { margin-top:10px; }
+
+  .tools { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
+  .tools .sep { width:1px; height:20px; background:var(--line); margin:0 4px; }
+  kbd { color:var(--muted); font:11px ui-monospace,Menlo,monospace; }
+  #flash { color:var(--accent); font-size:13px; transition:opacity .4s; }
+  #rangeInfo { color:var(--range); font-size:12px; font-variant-numeric:tabular-nums; }
+  #status { color:var(--muted); font-size:12px; max-width:360px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #status.dirty { color:var(--warmup); } #status.err { color:var(--lost); }
+
+  aside { display:flex; flex-direction:column; gap:16px; min-width:0; }
+  @media (min-width:1001px) { aside { position:sticky; top:20px; align-self:start; max-height:calc(100vh - 40px); } }
+  .stats { flex:none; display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); border-radius:12px; overflow:hidden; border:1px solid var(--line); }
+  .stat { background:var(--card); padding:12px 14px; }
+  .stat .k { color:var(--muted); font-size:12px; }
+  .stat .v { font-size:20px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .stat .v small { font-size:12px; color:var(--muted); font-weight:400; margin-left:4px; }
+  .v.bad { color:var(--lost); } .v.good { color:var(--kept); }
+
+  .points { display:flex; flex-direction:column; min-height:0; flex:1; }
+  .points .head { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--line); }
+  .points .head b { font-weight:600; }
+  .points .head label { color:var(--muted); font-size:12px; cursor:pointer; display:flex; gap:6px; align-items:center; }
+  #points { overflow:auto; min-height:120px; }
+  .pt { display:flex; align-items:center; gap:10px; padding:8px 14px; border-bottom:1px solid var(--line); cursor:pointer; font-size:13px; }
+  .pt:last-child { border-bottom:0; }
+  .pt:hover { background:var(--card2); }
+  .pt.now { background:#1f2a22; }
+  .pt .n { color:var(--muted); width:22px; text-align:right; font-variant-numeric:tabular-nums; }
+  .pt .when { font-family:ui-monospace,Menlo,monospace; font-size:12px; }
+  .pt .len { color:var(--muted); font-size:12px; }
+  .pt .st { margin-left:auto; display:flex; align-items:center; gap:6px; white-space:nowrap; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); }
+  .st.ok .dot { background:var(--kept); } .st.missed .dot { background:var(--lost); }
+  .st.clipped .dot, .st.partial .dot { background:var(--warmup); }
+  .st.missed { color:var(--lost); } .st.clipped, .st.partial { color:var(--warmup); } .st.ok, .st.edge { color:var(--muted); }
+  .pt button { padding:2px 8px; font-size:12px; }
+  .empty { color:var(--muted); padding:16px 14px; font-size:13px; }
+
+  #keys { position:absolute; right:20px; top:52px; z-index:5; width:300px; padding:14px 16px; font-size:13px; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+  #keys[hidden] { display:none; }
+  #keys div { display:flex; justify-content:space-between; padding:3px 0; }
+  #keys span:first-child { color:var(--muted); }
+  #keys code { font:12px ui-monospace,Menlo,monospace; background:var(--card2); border:1px solid var(--line); border-radius:4px; padding:0 5px; }
+</style>
+</head>
+<body>
+<svg style="display:none">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 4h3v16H7zM14 4h3v16h-3z" fill="currentColor"/></symbol>
+  <symbol id="i-vol" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></symbol>
+  <symbol id="i-split" viewBox="0 0 24 24"><path d="M12 3v18M5 8l-3 4 3 4M19 8l3 4-3 4"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7M8 21v-7h8v7"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-in" viewBox="0 0 24 24"><path d="M8 4v16M8 12h10M14 8l4 4-4 4"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M16 4v16M16 12H6M10 8l-4 4 4 4"/></symbol>
+  <symbol id="i-keys" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+</svg>
+
+<header>
+  <b>autocut review</b><span class="file" id="file"></span><span class="grow"></span>
+  <button class="ghost" id="keysBtn"><svg><use href="#i-keys"/></svg>Shortcuts</button>
+</header>
+<div class="card" id="keys" hidden></div>
+
+<main>
+  <section>
+    <div class="card player">
+      <video id="v" src="/video" preload="auto"></video>
+      <div class="controls">
+        <button class="icon play" id="playBtn" title="Play / pause (Space)"><svg><use href="#i-play"/></svg></button>
+        <span class="time" id="time">0:00.0</span><span class="sub" id="where"></span><span id="flash"></span>
+        <span class="grow"></span>
+        <div class="seg" id="modes">
+          <button data-mode="0" title="Play the whole video, nothing skipped (0)">Full video</button>
+          <button data-mode="1" title="Play only the kept parts, cut parts are skipped (1)">Result only</button>
+        </div>
+        <button class="icon ghost" id="muteBtn" title="Mute"><svg><use href="#i-vol"/></svg></button>
+        <button class="icon ghost" id="fullBtn" title="Full screen"><svg><use href="#i-full"/></svg></button>
+      </div>
+    </div>
+
+    <div class="card timeline">
+      <div class="head">
+        <div class="legend" id="legend"></div>
+      </div>
+      <canvas id="full"></canvas>
+      <canvas id="zoom"></canvas>
+      <div class="tools" id="tools" hidden>
+        <button id="inBtn" title="Mark the start of a range (I)"><svg><use href="#i-in"/></svg>In</button>
+        <button id="outBtn" title="Mark the end of a range (O)"><svg><use href="#i-out"/></svg>Out</button>
+        <button id="keepBtn" title="Keep the marked range (K)"><svg><use href="#i-plus"/></svg>Keep</button>
+        <button id="cutBtn" title="Cut the marked range (X)"><svg><use href="#i-cut"/></svg>Cut</button>
+        <span id="rangeInfo"></span>
+        <span class="sep"></span>
+        <button id="splitBtn" title="Split the kept part at the playhead (S)"><svg><use href="#i-split"/></svg>Split</button>
+        <button id="delBtn" title="Delete the selected kept part (Delete)"><svg><use href="#i-trash"/></svg>Delete</button>
+        <span class="sep"></span>
+        <button class="icon ghost" id="undoBtn" title="Undo (⌘Z)"><svg><use href="#i-undo"/></svg></button>
+        <button class="icon ghost" id="redoBtn" title="Redo (⇧⌘Z)"><svg><use href="#i-redo"/></svg></button>
+        <button class="icon ghost" id="resetBtn" title="Throw away the edits and go back to the original result"><svg><use href="#i-reset"/></svg></button>
+        <span class="grow"></span>
+        <span id="status"></span>
+        <button id="saveBtn" title="Save (⌘S)"><svg><use href="#i-save"/></svg>Save</button>
+        <button class="primary" id="exportBtn"><svg><use href="#i-export"/></svg>Export video</button>
+      </div>
+    </div>
+  </section>
+
+  <aside>
+    <div class="stats" id="stats"></div>
+    <div class="card points">
+      <div class="head"><b>Points</b><label><input type="checkbox" id="onlyBad"> problems only</label></div>
+      <div id="points"></div>
+    </div>
+  </aside>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const v = $("v");
+const LABEL_W = 70, EDGE_PX = 6, MIN_SEG = 0.2, FRAME = 1 / 30, ZOOM_HALF = 15, PAD = 4, AXIS = 16;
+const ROWS = { full: 14, zoom: 28 }, GAP = 6;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const KIND_COLOR = { rally: "--rally", warmup: "--warmup", passing: "--passing" };
+
+let D, mode = 1, lanes = [], playSpans = [];
+let R = null;            // the result lane: {segs, lost, base, from}
+let undoStack = [], redoStack = [], dirty = false, rangeIn = null, rangeOut = null, selected = null;
+let summary = null, statuses = [], scoreTimer = null, exportTimer = null, frozenView = null;
+
+const fmt = (t, dec = 0) => {
+  t = Math.max(0, t);
+  const m = Math.floor(t / 60), s = t - m * 60;
+  return `${m}:${s.toFixed(dec).padStart(dec ? 3 + dec : 2, "0")}`;
+};
+const total = segs => segs.reduce((a, [s, e]) => a + e - s, 0);
+function merge(spans) {
+  const s = spans.filter(x => x[1] - x[0] >= 0.05).map(x => [x[0], x[1]]).sort((a, b) => a[0] - b[0]), out = [];
+  for (const x of s) { if (out.length && x[0] <= out[out.length - 1][1] + 1e-6) out[out.length - 1][1] = Math.max(out[out.length - 1][1], x[1]); else out.push(x); }
+  return out;
+}
+function subtract(spans, segs) {  // parts of spans not covered by segs
+  const out = [];
+  for (const [s, e] of spans) {
+    let cur = s;
+    for (const [a, b] of segs) {
+      if (b <= cur || a >= e) continue;
+      if (a > cur) out.push([cur, Math.min(a, e)]);
+      cur = Math.max(cur, b);
+      if (cur >= e) break;
+    }
+    if (cur < e) out.push([cur, e]);
+  }
+  return out;
+}
+function outTime(segs, t) {  // where t lands in the cut video, or null when t is cut
+  let acc = 0;
+  for (const [a, b] of segs) {
+    if (t >= b) acc += b - a;
+    else if (t >= a) return acc + (t - a);
+    else return null;
+  }
+  return null;
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+
+async function init() {
+  D = await (await fetch("/data.json")).json();
+  $("file").textContent = D.video.split("/").pop();
+  playSpans = merge(D.labels.filter(l => l.kind === "rally" || l.kind === "warmup").map(l => [l.start, l.end]));
+  if (D.labels.length) lanes.push({ name: "Labels", type: "labels" });
+  const ver = D.versions[0];
+  if (ver || (D.edit && D.edit.segments)) {
+    const base = ver ? merge(ver.segments) : [];
+    const segs = D.edit && D.edit.segments ? merge(D.edit.segments) : base;
+    R = { name: "Result", type: "result", base, segs, lost: subtract(playSpans, segs),
+          from: (D.edit && D.edit.from) || (ver && ver.name) || null };
+    lanes.push(R);
+    $("tools").hidden = !D.edit;
+  } else setMode(0);
+  buildLegend(); buildKeys(); buildPoints(); buildStats();
+  for (const c of [$("full"), $("zoom")]) setupCanvas(c);
+  window.addEventListener("resize", draw);
+  if (R) { rescore(); updateButtons(); }
+  setMode(R ? 1 : 0, false);
+  requestAnimationFrame(tick);
+}
+
+// ---------- player ----------
+function setMode(m, jump = true) {
+  if (m && !R) return;
+  mode = m;
+  document.querySelectorAll("#modes button").forEach(b => b.classList.toggle("on", +b.dataset.mode === m));
+  if (!jump) return;
+  if (m === 1 && !inKept(v.currentTime)) skipCut(); else flash(m ? "Result only: cut parts are skipped" : "Full video: nothing is skipped");
+}
+$("modes").onclick = e => { const b = e.target.closest("button"); if (b) setMode(+b.dataset.mode); };
+const inKept = t => R.segs.some(([a, b]) => t >= a && t < b - 0.03);
+function skipCut() {  // jump from a cut part to the start of the next kept part
+  const t = v.currentTime, next = R.segs.find(([a]) => a > t - 0.03);
+  if (!next) { v.pause(); return flash("End of the result"); }
+  v.currentTime = next[0];
+  flash(`Skipped ${fmt(next[0] - t)} cut`);
+}
+let flashTimer = null;
+function flash(text) {
+  $("flash").textContent = text; $("flash").style.opacity = 1;
+  clearTimeout(flashTimer); flashTimer = setTimeout(() => $("flash").style.opacity = 0, 1800);
+}
+const togglePlay = () => v.paused ? v.play() : v.pause();
+$("playBtn").onclick = togglePlay; v.onclick = togglePlay;
+v.onplay = v.onpause = () => $("playBtn").innerHTML = `<svg><use href="#i-${v.paused ? "play" : "pause"}"/></svg>`;
+$("muteBtn").onclick = () => { v.muted = !v.muted; $("muteBtn").innerHTML = `<svg><use href="#i-${v.muted ? "mute" : "vol"}"/></svg>`; };
+$("fullBtn").onclick = () => v.requestFullscreen && v.requestFullscreen();
+$("keysBtn").onclick = () => $("keys").hidden = !$("keys").hidden;
+
+function buildLegend() {
+  const items = [];
+  if (D.labels.length) items.push(["--rally", "point"], ["--warmup", "warm-up"], ["--passing", "hit back"]);
+  if (R) items.push(["--kept", "kept"], ["--cut", "cut"]);
+  if (R && D.labels.length) items.push(["--lost", "play that was cut"]);
+  $("legend").innerHTML = items.map(([c, n]) => `<span><i style="background:var(${c})"></i>${n}</span>`).join("");
+}
+function buildKeys() {
+  const rows = [["Play / pause", "Space"], ["Back / forward 1 s", "← →"], ["Back / forward 5 s", "J L"],
+    ["One frame", ", ."], ["Next / previous point", "N B"], ["Full video / result only", "0 1"]];
+  if (D.edit && R) rows.push(["Mark in / out", "I O"], ["Keep / cut range", "K X"], ["Split here", "S"],
+    ["Delete selected part", "Del"], ["Undo / redo", "⌘Z ⇧⌘Z"], ["Save", "⌘S"]);
+  $("keys").innerHTML = rows.map(([a, b]) => `<div><span>${a}</span><span>${b.split(" ").map(k => `<code>${k}</code>`).join(" ")}</span></div>`).join("") +
+    (D.edit && R ? `<div style="color:var(--muted);margin-top:6px;display:block">Drag the edge of a green part to move it. Click a green part to select it.</div>` : "");
+}
+
+// ---------- stats and points ----------
+function buildStats() {
+  const pct = x => (x * 100).toFixed(0) + "%";
+  const len = R ? total(R.segs) : D.duration;
+  let h = `<div class="stat"><div class="k">Length</div><div class="v">${fmt(len)}<small>of ${fmt(D.duration)}</small></div></div>`;
+  if (R && summary) {
+    h += `<div class="stat"><div class="k">Points kept</div><div class="v ${summary.rally_kept > 0.995 ? "good" : ""}">${pct(summary.rally_kept)}</div></div>` +
+      `<div class="stat"><div class="k">Dead time cut</div><div class="v">${pct(summary.dead_cut)}</div></div>` +
+      `<div class="stat"><div class="k">Points missed</div><div class="v ${summary.missed ? "bad" : "good"}">${summary.missed}<small>of ${D.points.length}</small></div></div>`;
+  } else if (R) {
+    h += `<div class="stat"><div class="k">Kept parts</div><div class="v">${R.segs.length}</div></div>`;
+  }
+  $("stats").innerHTML = h;
+  $("stats").style.gridTemplateColumns = $("stats").children.length > 1 ? "" : "1fr";
+}
+
+function buildPoints() {
+  if (!D.points.length) { $("points").innerHTML = '<div class="empty">No labels for this video, so there is no list of points.</div>'; return; }
+  const only = $("onlyBad").checked;
+  let h = "";
+  D.points.forEach((p, i) => {
+    const s = R ? (statuses[i] || p.versions[0]) : null;
+    if (only && (!s || s.status === "ok")) return;
+    h += `<div class="pt" data-n="${p.n}" data-t="${p.start}"><span class="n">${p.n}</span>` +
+      `<span class="when">${fmt(p.start, 1)}</span><span class="len">${(p.end - p.start).toFixed(1)} s</span>` +
+      (s ? `<span class="st ${s.status}"><span class="dot"></span>${esc(s.text)}` +
+        (D.edit && s.status !== "ok" && s.status !== "edge" ? `<button data-keep="${i}" title="Keep this point plus ${D.pad_pre} s before and ${D.pad_post} s after">+ Keep</button>` : "") +
+        "</span>" : "") + "</div>";
+  });
+  $("points").innerHTML = h || '<div class="empty">No problems. Every point is kept.</div>';
+  $("points").querySelectorAll(".pt").forEach(el => el.onclick = () => seek(+el.dataset.t - 2, true));
+  $("points").querySelectorAll("button[data-keep]").forEach(b => b.onclick = ev => {
+    ev.stopPropagation();
+    const p = D.points[+b.dataset.keep];
+    change(R.segs.concat([[Math.max(0, p.start - D.pad_pre), Math.min(D.duration, p.end + D.pad_post)]]));
+  });
+  lastRow = null;
+}
+$("onlyBad").onchange = buildPoints;
+
+// ---------- editing ----------
+function change(newSegs, keepHistory = true) {
+  if (keepHistory) { undoStack.push(R.segs.map(x => x.slice())); if (undoStack.length > 200) undoStack.shift(); redoStack = []; }
+  R.segs = merge(newSegs);
+  R.lost = subtract(playSpans, R.segs);
+  if (selected != null && selected >= R.segs.length) selected = null;
+  dirty = true; rescore(); updateButtons();
+}
+function undo() { if (!undoStack.length) return; redoStack.push(R.segs); R.segs = undoStack.pop(); afterHistory(); }
+function redo() { if (!redoStack.length) return; undoStack.push(R.segs); R.segs = redoStack.pop(); afterHistory(); }
+function afterHistory() { R.lost = subtract(playSpans, R.segs); selected = null; dirty = true; rescore(); updateButtons(); }
+
+function range() {
+  if (rangeIn == null || rangeOut == null) return null;
+  return [Math.min(rangeIn, rangeOut), Math.max(rangeIn, rangeOut)];
+}
+function setIn() { rangeIn = v.currentTime; if (rangeOut != null && rangeOut <= rangeIn) rangeOut = null; updateButtons(); }
+function setOut() { rangeOut = v.currentTime; if (rangeIn != null && rangeIn >= rangeOut) rangeIn = null; updateButtons(); }
+function keepRange() { const r = range(); if (r) { change(R.segs.concat([r])); clearRange(); } }
+function cutRange() { const r = range(); if (r) { change(subtract(R.segs, [r])); clearRange(); } }
+function clearRange() { rangeIn = rangeOut = null; updateButtons(); }
+function split() {  // split the kept part under the playhead into two (cuts nothing)
+  const t = v.currentTime, i = R.segs.findIndex(([a, b]) => t > a + 0.05 && t < b - 0.05);
+  if (i < 0) return setStatus("Put the playhead inside a green part to split it.");
+  const segs = R.segs.map(x => x.slice());
+  segs.splice(i, 1, [segs[i][0], t], [t + 0.001, segs[i][1]]);
+  undoStack.push(R.segs.map(x => x.slice())); redoStack = [];
+  R.segs = segs; selected = i + 1; dirty = true; updateButtons(); rescore();
+}
+function deleteSelected() {
+  if (selected == null) return;
+  const segs = R.segs.filter((_, i) => i !== selected); selected = null; change(segs);
+}
+function resetEdits() {
+  if (!confirmTwice("Go back to the original result? Your edits are lost.")) return;
+  change(R.base);
+}
+function confirmTwice(msg) {  // inline confirm on the status line: click again within 4 s
+  const now = Date.now();
+  if (confirmTwice.armed && now - confirmTwice.armed < 4000) { confirmTwice.armed = 0; return true; }
+  confirmTwice.armed = now; setStatus(msg + " Click again to confirm.", "err");
+  return false;
+}
+function updateButtons() {
+  if (!R || !D.edit) return;
+  const r = range();
+  $("keepBtn").disabled = $("cutBtn").disabled = !r;
+  $("delBtn").disabled = selected == null;
+  $("undoBtn").disabled = !undoStack.length; $("redoBtn").disabled = !redoStack.length;
+  $("resetBtn").disabled = JSON.stringify(R.segs) === JSON.stringify(R.base);
+  $("saveBtn").disabled = !dirty;
+  $("rangeInfo").textContent = rangeIn == null && rangeOut == null ? "" :
+    `${rangeIn == null ? "–" : fmt(rangeIn, 1)} → ${rangeOut == null ? "–" : fmt(rangeOut, 1)}${r ? ` (${(r[1] - r[0]).toFixed(1)} s)` : ""}`;
+  if (!exportTimer) setStatus(dirty ? "Unsaved changes" : D.edit.segments || undoStack.length ? "Saved" : "", dirty ? "dirty" : "");
+}
+function setStatus(text, cls = "") { $("status").textContent = text; $("status").title = text; $("status").className = cls; }
+
+function rescore() {
+  buildStats();
+  clearTimeout(scoreTimer);
+  scoreTimer = setTimeout(async () => {
+    const r = await post("/score", { segments: R.segs });
+    if (r && !r.error) { summary = r.summary; statuses = r.statuses; buildStats(); buildPoints(); }
+  }, 250);
+}
+async function post(url, body) {
+  try {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return await r.json();
+  } catch (e) { setStatus("Could not reach the review server. Is it still running?", "err"); return null; }
+}
+async function save() {
+  if (!R || !D.edit) return;
+  const r = await post("/save", { segments: R.segs, from: R.from });
+  if (r && !r.error) { dirty = false; D.edit.segments = R.segs; updateButtons(); setStatus("Saved to " + r.saved); }
+  else if (r) setStatus(r.error, "err");
+}
+$("inBtn").onclick = setIn; $("outBtn").onclick = setOut;
+$("keepBtn").onclick = keepRange; $("cutBtn").onclick = cutRange; $("splitBtn").onclick = split;
+$("delBtn").onclick = deleteSelected; $("undoBtn").onclick = undo; $("redoBtn").onclick = redo;
+$("resetBtn").onclick = resetEdits; $("saveBtn").onclick = save;
+$("exportBtn").onclick = async () => {
+  if (!R.segs.length) return setStatus("Nothing is kept, so there is nothing to export.", "err");
+  const r = await post("/export", { segments: R.segs, from: R.from });
+  if (!r) return;
+  if (r.error) return setStatus(r.error, "err");
+  dirty = false; D.edit.segments = R.segs;
+  pollExport(); updateButtons();
+  setStatus(r.started ? "Exporting …" : "An export is already running …");
+};
+function pollExport() {
+  clearInterval(exportTimer);
+  const t0 = Date.now();
+  $("exportBtn").disabled = true;
+  exportTimer = setInterval(async () => {
+    let s;
+    try { s = await (await fetch("/export-status")).json(); } catch (e) { return; }
+    if (s.state === "rendering") setStatus(`Exporting ${fmt(s.output_s)} of video … ${Math.round((Date.now() - t0) / 1000)} s`);
+    else {
+      clearInterval(exportTimer); exportTimer = null; $("exportBtn").disabled = false;
+      if (s.state === "done") setStatus("Video ready: " + s.path);
+      else setStatus("Export failed: " + (s.message || s.state), "err");
+    }
+  }, 1000);
+}
+window.addEventListener("beforeunload", e => { if (R && dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+// ---------- timeline ----------
+const laneY = (c, i) => PAD + i * (ROWS[c.id] + GAP);
+function laneAt(c, y) {
+  const i = Math.floor((y - PAD + GAP / 2) / (ROWS[c.id] + GAP));
+  return i >= 0 && i < lanes.length ? lanes[i] : null;
+}
+function setupCanvas(c) {
+  let drag = null;  // {kind: "seek"} or {kind: "edge", i, side}
+  const pos = e => {
+    const r = c.getBoundingClientRect(), x = e.clientX - r.left, [t0, t1] = view(c);
+    return { x, y: e.clientY - r.top, t: t0 + (x - LABEL_W) / (r.width - LABEL_W) * (t1 - t0), W: r.width - LABEL_W, t0, t1 };
+  };
+  const editable = p => R && D.edit && laneAt(c, p.y) === R;
+  const edgeAt = p => {  // nearest edge of a kept part in the result lane, within EDGE_PX
+    if (!editable(p)) return null;
+    const pxPerS = p.W / (p.t1 - p.t0);
+    let best = null;
+    R.segs.forEach(([a, b], i) => {
+      for (const [side, t] of [["start", a], ["end", b]]) {
+        const d = Math.abs(t - p.t) * pxPerS;
+        if (d <= EDGE_PX && (!best || d < best.d)) best = { i, side, d };
+      }
+    });
+    return best;
+  };
+  c.onmousedown = e => {
+    const p = pos(e);
+    if (p.x < LABEL_W) return;
+    const edge = edgeAt(p);
+    if (c.id === "zoom") frozenView = [p.t0, p.t1];
+    if (edge) {
+      drag = { kind: "edge", i: edge.i, side: edge.side, before: R.segs.map(x => x.slice()) };
+      selected = edge.i; updateButtons();
+      return;
+    }
+    if (editable(p)) {
+      const i = R.segs.findIndex(([a, b]) => p.t >= a && p.t <= b);
+      selected = i >= 0 ? i : null; updateButtons();
+    }
+    drag = { kind: "seek" }; seek(p.t, false);
+  };
+  c.onmousemove = e => {
+    if (drag) return;
+    const p = pos(e);
+    c.style.cursor = p.x < LABEL_W ? "default" : edgeAt(p) ? "ew-resize" : "pointer";
+  };
+  window.addEventListener("mousemove", e => {
+    if (!drag) return;
+    const p = pos(e);
+    if (drag.kind === "seek") return seek(p.t, false);
+    const s = R.segs, i = drag.i;
+    let t = Math.max(0, Math.min(D.duration, p.t));
+    if (drag.side === "start") t = Math.max(i ? s[i - 1][1] : 0, Math.min(t, s[i][1] - MIN_SEG));
+    else t = Math.min(i < s.length - 1 ? s[i + 1][0] : D.duration, Math.max(t, s[i][0] + MIN_SEG));
+    s[i][drag.side === "start" ? 0 : 1] = t;
+    R.lost = subtract(playSpans, s);
+    v.currentTime = t;  // show the frame at the edge while dragging
+    dirty = true;
+  });
+  window.addEventListener("mouseup", () => {
+    if (drag && drag.kind === "edge" && JSON.stringify(drag.before) !== JSON.stringify(R.segs)) {
+      undoStack.push(drag.before); redoStack = [];
+      change(R.segs, false);
+    }
+    drag = null; frozenView = null;
+  });
+}
+function view(c) {
+  if (c.id === "full") return [0, D.duration];
+  if (frozenView) return frozenView;
+  const t = v.currentTime;
+  let t0 = Math.max(0, t - ZOOM_HALF), t1 = Math.min(D.duration, t0 + 2 * ZOOM_HALF);
+  return [Math.max(0, t1 - 2 * ZOOM_HALF), t1];
+}
+
+function draw() {
+  for (const c of [$("full"), $("zoom")]) drawOne(c);
+  const t = v.currentTime;
+  const o = R ? outTime(R.segs, t) : null;
+  if (mode && R) {  // the clock of the result video
+    $("time").textContent = o == null ? "cut" : fmt(o, 1);
+    $("where").textContent = `/ ${fmt(total(R.segs))} · full video ${fmt(t, 1)}`;
+  } else {
+    $("time").textContent = fmt(t, 1);
+    $("where").textContent = `/ ${fmt(D.duration)}` + (R && o == null ? " · cut in the result" : "");
+  }
+}
+function drawOne(c) {
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth, row = ROWS[c.id];
+  const lanesH = lanes.length * row + Math.max(0, lanes.length - 1) * GAP, h = PAD * 2 + lanesH + AXIS;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) {
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); c.style.height = h + "px";
+  }
+  const g = c.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const [t0, t1] = view(c), W = w - LABEL_W;
+  const X = t => LABEL_W + (t - t0) / (t1 - t0) * W;
+  const span = (a, b, y, hh, col) => {
+    if (b < t0 || a > t1) return;
+    const x0 = X(Math.max(a, t0)), x1 = X(Math.min(b, t1));
+    g.fillStyle = col; g.fillRect(x0, y, Math.max(1, x1 - x0), hh);
+  };
+  const rad = Math.min(6, row / 2);
+  g.font = "12px -apple-system,BlinkMacSystemFont,sans-serif"; g.textBaseline = "middle";
+  lanes.forEach((l, i) => {
+    const y = laneY(c, i);
+    g.fillStyle = css("--muted");
+    g.fillText(l.name, 0, y + row / 2, LABEL_W - 10);
+    g.save();
+    g.beginPath(); g.roundRect ? g.roundRect(LABEL_W, y, W, row, rad) : g.rect(LABEL_W, y, W, row); g.clip();
+    g.fillStyle = css("--cut"); g.fillRect(LABEL_W, y, W, row);
+    if (l.type === "labels") {
+      for (const s of D.labels) {
+        if (s.kind === "serve") { span(s.start - 0.1, s.start + 0.1, y, row, "#fff"); continue; }
+        span(s.start, s.end, y, row, css(KIND_COLOR[s.kind] || "--muted"));
+      }
+    } else {
+      for (const [a, b] of l.segs) span(a, b, y, row, css("--kept"));
+      for (const [a, b] of l.lost) span(a, b, y, row, css("--lost"));
+      if (c.id === "zoom" && D.edit) {  // edge handles
+        g.fillStyle = "rgba(255,255,255,.9)";
+        for (const [a, b] of l.segs) for (const t of [a, b]) if (t >= t0 && t <= t1) g.fillRect(X(t) - 1.5, y + 4, 3, row - 8);
+      }
+      if (selected != null && l.segs[selected]) {
+        const [a, b] = l.segs[selected];
+        if (b >= t0 && a <= t1) { g.strokeStyle = "#fff"; g.lineWidth = 2; g.strokeRect(X(Math.max(a, t0)) + 1, y + 1, X(Math.min(b, t1)) - X(Math.max(a, t0)) - 2, row - 2); }
+      }
+    }
+    if (mode && R && l.type === "labels")  // in "Result only", dim what gets skipped
+      for (const [a, b] of subtract([[0, D.duration]], R.segs)) span(a, b, y, row, "rgba(15,16,18,.7)");
+    g.restore();
+  });
+  const r = range();
+  if (r || rangeIn != null || rangeOut != null) {
+    const a = r ? r[0] : (rangeIn ?? rangeOut), b = r ? r[1] : a;
+    g.globalAlpha = 0.25; span(a, b, PAD, lanesH, css("--range")); g.globalAlpha = 1;
+    g.fillStyle = css("--range");
+    for (const t of [rangeIn, rangeOut]) if (t != null && t >= t0 && t <= t1) g.fillRect(X(t) - 1, PAD, 2, lanesH);
+  }
+  const ay = PAD + lanesH + 4, len = t1 - t0;
+  const step = len > 300 ? 60 : len > 120 ? 30 : len > 40 ? 10 : 5;
+  g.fillStyle = css("--muted"); g.textBaseline = "top"; g.font = "11px ui-monospace,Menlo,monospace";
+  for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step) {
+    const s = fmt(t), tw = g.measureText(s).width;
+    g.fillText(s, Math.min(Math.max(X(t) - tw / 2, LABEL_W), w - tw), ay);
+  }
+  if (c.id === "full") {
+    const [z0, z1] = view($("zoom"));
+    g.strokeStyle = "rgba(255,255,255,.4)"; g.lineWidth = 1;
+    g.strokeRect(X(z0) + 0.5, PAD - 2.5, X(z1) - X(z0), lanesH + 5);
+  }
+  const px = X(v.currentTime);
+  g.fillStyle = "#fff"; g.fillRect(px - 1, 0, 2, PAD + lanesH + 2);
+}
+
+function seek(t, play) {
+  v.currentTime = Math.max(0, Math.min(D.duration - 0.05, t));
+  if (play && v.paused) v.play();
+  draw();
+}
+
+function tick() {
+  if (mode && R && !v.paused && !v.seeking) {
+    if (!inKept(v.currentTime)) skipCut();
+  }
+  draw();
+  highlightPoint();
+  requestAnimationFrame(tick);
+}
+let lastRow = null;
+function highlightPoint() {
+  const t = v.currentTime, p = D.points.find(p => t >= p.start - 2 && t <= p.end + 1);
+  const row = p ? $("points").querySelector(`.pt[data-n="${p.n}"]`) : null;
+  if (row === lastRow) return;
+  if (lastRow) lastRow.classList.remove("now");
+  if (row) { row.classList.add("now"); row.scrollIntoView({ block: "nearest" }); }
+  lastRow = row;
+}
+
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" && e.target.type !== "checkbox") return;
+  const k = e.key.toLowerCase(), t = v.currentTime, cmd = e.metaKey || e.ctrlKey, ed = R && D.edit;
+  if (cmd && ed) {
+    if (k === "z" && e.shiftKey) redo(); else if (k === "z") undo(); else if (k === "y") redo();
+    else if (k === "s") save(); else return;
+    return e.preventDefault();
+  }
+  if (cmd || e.altKey) return;
+  if (k === " ") togglePlay();
+  else if (k === "arrowleft" || k === "a") seek(t - 1);
+  else if (k === "arrowright" || k === "d") seek(t + 1);
+  else if (k === ",") { v.pause(); seek(t - FRAME); }
+  else if (k === ".") { v.pause(); seek(t + FRAME); }
+  else if (k === "j") seek(t - 5);
+  else if (k === "l") seek(t + 5);
+  else if (k === "n") { const p = D.points.find(p => p.start - 2 > t + 0.1); if (p) seek(p.start - 2, true); }
+  else if (k === "b") { const ps = D.points.filter(p => p.start - 2 < t - 0.5); if (ps.length) seek(ps[ps.length - 1].start - 2, true); }
+  else if (k === "0" || k === "1") setMode(+k);
+  else if (k === "?") $("keys").hidden = !$("keys").hidden;
+  else if (ed && k === "i") setIn();
+  else if (ed && k === "o") setOut();
+  else if (ed && k === "k") keepRange();
+  else if (ed && k === "x") cutRange();
+  else if (ed && k === "s") split();
+  else if (ed && (k === "delete" || k === "backspace")) deleteSelected();
+  else if (k === "escape") { clearRange(); selected = null; $("keys").hidden = true; updateButtons(); }
+  else return;
+  e.preventDefault();
+});
+
+init();
+</script>
+</body>
+</html>

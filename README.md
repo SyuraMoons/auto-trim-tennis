@@ -94,6 +94,35 @@ It needs the pretrained ball weights in `weights/ball_tracknet.pt`. Their licenc
 
 To get only the JSON without rendering a video, add `--segments-only`.
 
+### D. Check a cut in the browser
+```bash
+autocut review path/to/match.mp4 --segments match_trimmed.segments.json
+```
+This opens a page with the video and two rows under it:
+- **Labels**: your labels (blue = point, orange = warm-up, yellow = balls hit back)
+- **Result**: green = kept, grey = cut, red = real play that was cut
+
+The top timeline shows the whole video. The bottom one shows 30 s around the playhead.
+
+If the video has labels (`labels/<video>.csv`), the right side shows the score and a list of every point, marked kept, start cut, only part kept, or missed. Click a point to jump to it.
+
+**Result only** plays the video but skips the grey parts, so you see what the trimmed video shows without rendering it. The clock then shows the time in the trimmed video. **Full video** plays everything. Click **Shortcuts** (or press **?**) to see all keys.
+
+**Edit the result, like a video editor:**
+- **Drag the edge** of a green part (easiest in the bottom, zoomed bar) to make it longer or shorter.
+- **I** marks the start of a range and **O** marks its end. Then **K** keeps the range or **X** cuts it.
+- **S** splits the green part at the playhead. Click a green part and press **Delete** to cut it.
+- **+ Keep** in the points list adds a point back, with 1.5 s before and after.
+- **⌘Z** undoes, **⇧⌘Z** redoes, **⌘S** saves. **,** and **.** step one frame. The reset button goes back to the result you opened.
+
+The score and the points list update as you edit.
+
+Your edit is saved to `out/review/<video>_edited.segments.json`, a normal segments file you can use with `autocut eval`. Next time you open the page, it starts from your saved edit. To save it somewhere else, use `--edit-out`. **Export video** renders it to `out/review/<video>_edited.mp4`.
+
+Edits change the cut, never the labels. Labels stay 100% human-made from scratch.
+
+The page runs only on your computer (127.0.0.1). Press Ctrl+C in the terminal to stop it.
+
 **How long it takes:** about 2.7 minutes for a 7-minute 1080p video on an M-series Mac, using about 0.7 GB of RAM. Without an Apple GPU or NVIDIA GPU it runs on the CPU and is slower.
 
 ---
