@@ -13,3 +13,6 @@ autocut = "autocut.cli:main"
 
 [tool.setuptools]
 packages = ["autocut", "autocut.court", "autocut.activity"]
+
+[tool.setuptools.package-data]
+autocut = ["review.html"]

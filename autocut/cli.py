@@ -188,6 +188,19 @@ def main(argv=None):
     ev.add_argument("--labels", help="labels CSV (default labels/<video>.csv)")
     ev.set_defaults(func=cmd_eval)
 
+    rv = sub.add_parser("review", help="open a page in the browser: the video with your labels and the result "
+                                       "(what was kept and cut); edit the result and export it")
+    rv.add_argument("video")
+    rv.add_argument("--segments", metavar="FILE",
+                    help="the .segments.json written by `run`: the result to check and edit")
+    rv.add_argument("--labels", help="labels CSV (default labels/<video>.csv if it exists)")
+    rv.add_argument("--port", type=int, default=0, help="local port (default: any free port)")
+    rv.add_argument("--no-open", action="store_true", help="print the address instead of opening the browser")
+    rv.add_argument("--edit-out", help="where your edits are saved (default out/review/<video>_edited.segments.json; "
+                                       "Export writes the .mp4 next to it)")
+    rv.set_defaults(func=lambda a: __import__("autocut.review", fromlist=["run"]).run(
+        a.video, [a.segments] if a.segments else [], a.labels, a.port, not a.no_open, a.edit_out))
+
     args = p.parse_args(argv)
     args.func(args)
 
