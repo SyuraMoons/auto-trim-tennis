@@ -174,9 +174,12 @@ autocut label-ball "video_data/court1-pos1_20261205-120056:/chunk-0001.mp4" --co
   - 6 dead-time clips.
 
   Short points (under 5 s: aces, faults, quick errors) are picked 3 times as often, and so are moments where the old ball tracker sees nothing.
-- It resumes at the first clip with nothing labelled yet.
+- It resumes at the first clip that still has unlabelled frames. `G` jumps to the next unlabelled frame, then to the next clip with gaps.
 - Click the ball every few frames: at each hit, each bounce and the top of the arc. The frames in between are filled in on a straight line (yellow in the frame strip; clicked frames are green). Step through with `,` / `.` and click again wherever the filled position is off.
 - `N` = no ball in this frame. Two `N` frames fill the frames between them, and the same goes for `O`. `O` = ball hidden or unsure; these frames are left out of training.
+- `A` marks a whole rest clip as no ball (only if nothing but `N` is marked in it).
+- Label only a ball that is moving or about to be served (in the server's hand, the bounces before the serve, the toss). Balls lying still or carried while walking count as no ball. A ball hit back between points is moving, so click it.
+- Two balls in play at once: follow one of them through the whole clip, and add the clip's number (counting from 1) to `"two_balls"` in its `.clips.json`. Those clips are not used to learn "no other ball here".
 - `M` motion view: the far ball shows up as a bright dot. `Z` zooms on the far half.
 - A magnifier follows the mouse.
 - It saves every time you change clip and when you quit (`Q`), to `labels/ball/<video>.csv`.
