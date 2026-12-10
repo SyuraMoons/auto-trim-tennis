@@ -194,8 +194,8 @@ def run(video, rally_labels=None, out=None, n_clips=20, court_id=None, seed=0, t
         starts = pick_clips(n_frames / fps, fps, rallies, warm, miss, n_clips, seed=seed)
         os.makedirs(os.path.dirname(clips_path), exist_ok=True)
         with open(clips_path, "w") as f:
-            json.dump({"video": os.path.abspath(video), "fps": fps, "clip_frames": clip_n, "starts": starts,
-                       "rally_labels": lp, "test": test}, f, indent=1)
+            json.dump({"video": os.path.relpath(video, ROOT), "fps": fps, "clip_frames": clip_n, "starts": starts,
+                       "rally_labels": lp and os.path.relpath(lp, ROOT), "test": test}, f, indent=1)
     if not starts:
         raise SystemExit("no clips to label")
 
