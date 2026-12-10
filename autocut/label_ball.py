@@ -27,7 +27,8 @@ VIEW_W = 1280
 MAG_SRC, MAG_ZOOM = 40, 5  # magnifier: 40x40 native px shown 5x
 HELP = [
     "CLICK ball here   N no ball   O hidden/unsure   X clear frame   U undo   SPACE play/pause clip",
-    ", / . frame   [ / ] clip   M motion view   Z far-half zoom   Q save + quit",
+    "A whole clip = no ball (rest clips; only if nothing but N is marked in it)",
+    ", / . frame   [ / ] clip   G next empty frame   M motion view   Z far-half zoom   Q save + quit",
 ]
 
 
@@ -214,8 +215,8 @@ def run(video, rally_labels=None, out=None, n_clips=20, court_id=None, seed=0, t
             labels.update(interpolate(clicks, clip_frames(c)))
 
     rebuild()
-    # resume at the first clip with nothing labelled yet
-    ci = next((c for c in range(len(starts)) if not any(f in labels for f in clip_frames(c))), 0)
+    # resume at the first clip that still has unlabelled frames
+    ci = next((c for c in range(len(starts)) if not all(f in labels for f in clip_frames(c))), 0)
     frames, fi = _load_clip(cap, starts[ci], clip_n), 0
     motion, zoom, playing, undo, mouse = False, False, False, [], [None]
     win = "autocut label-ball"
@@ -337,6 +338,11 @@ def run(video, rally_labels=None, out=None, n_clips=20, court_id=None, seed=0, t
             set_click((np.nan, np.nan, UNSURE))
         elif ch == "x":
             set_click(None)
+        elif ch == "a" and all(clicks[f][2] == NONE for f in fl if f in clicks):
+            for f in (fl[0], fl[-1]):
+                undo.append((f, clicks.get(f)))
+                clicks[f] = (np.nan, np.nan, NONE)
+            labels.update(interpolate(clicks, fl))
         elif ch == "u" and undo:
             f, prev = undo.pop()
             if prev is None:
@@ -352,6 +358,13 @@ def run(video, rally_labels=None, out=None, n_clips=20, court_id=None, seed=0, t
             fi = max(0, fi - 1)
         elif ch == ".":
             fi = min(len(fl) - 1, fi + 1)
+        elif ch == "g":
+            gap = next((i for i in list(range(fi + 1, len(fl))) + list(range(fi + 1)) if fl[i] not in labels), None)
+            if gap is not None:
+                fi = gap
+            else:
+                new_clip = next((c for c in list(range(ci + 1, len(starts))) + list(range(ci))
+                                 if not all(f in labels for f in clip_frames(c))), None)
         elif ch == "[":
             new_clip = max(0, ci - 1)
         elif ch == "]":
