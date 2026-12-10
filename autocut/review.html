@@ -6,22 +6,26 @@
 <style>
   :root { --bg:#0f1012; --card:#17191c; --card2:#1e2024; --line:#2a2d32; --text:#ececee; --muted:#8a8f98;
           --kept:#3ccf6e; --cut:#2a2d33; --lost:#ff5c5c; --rally:#5b8def; --warmup:#e8943a; --passing:#d8c53c;
-          --range:#b48cff; --accent:#3ccf6e; }
+          --range:#b48cff; --accent:#3ccf6e; --now:#1f2a22; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
   header { display:flex; align-items:center; gap:12px; padding:12px 20px; border-bottom:1px solid var(--line); }
   header b { font-weight:600; }
-  header .file { color:var(--muted); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  header .grow { flex:1; }
-  main { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:20px; max-width:1500px; margin:0 auto; padding:20px; }
-  @media (max-width:1000px) { main { grid-template-columns:1fr; } }
+  header .file { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  header .file span { color:var(--muted); }
+  header .count { color:var(--muted); font-size:12px; white-space:nowrap; }
+  .grow { flex:1; }
+  main { display:grid; grid-template-columns:230px minmax(0,1fr) 330px; grid-template-areas:"nav player side";
+         gap:20px; max-width:1800px; margin:0 auto; padding:20px; }
+  @media (max-width:1250px) { main { grid-template-columns:minmax(0,1fr) 330px; grid-template-areas:"nav nav" "player side"; } }
+  @media (max-width:1000px) { main { grid-template-columns:1fr; grid-template-areas:"nav" "player" "side"; } }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; }
+  section { grid-area:player; min-width:0; }
   .player { overflow:hidden; }
   video { display:block; width:100%; max-height:58vh; background:#000; cursor:pointer; }
-  .controls { display:flex; align-items:center; gap:12px; padding:10px 14px; }
+  .controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:10px 14px; }
   .time { font:600 17px ui-monospace,Menlo,monospace; font-variant-numeric:tabular-nums; }
   .sub { color:var(--muted); font-size:13px; }
-  .grow { flex:1; }
 
   button { display:inline-flex; align-items:center; gap:6px; background:var(--card2); color:var(--text);
            border:1px solid var(--line); border-radius:8px; padding:6px 10px; font:inherit; font-size:13px; cursor:pointer; }
@@ -37,7 +41,9 @@
 
   .seg { display:inline-flex; background:var(--bg); border:1px solid var(--line); border-radius:9px; padding:2px; }
   .seg button { border:0; background:none; color:var(--muted); padding:4px 12px; border-radius:7px; }
-  .seg button.on { background:var(--card2); color:var(--text); box-shadow:0 0 0 1px var(--line); }
+  .seg button.on { background:var(--accent); color:#0b1a10; font-weight:600; }
+  .seg button.full.on { background:var(--card2); color:var(--text); box-shadow:0 0 0 1px var(--line); font-weight:400; }
+  .seg .lbl { color:var(--muted); font-size:12px; padding:4px 6px 4px 8px; align-self:center; }
 
   .timeline { margin-top:16px; padding:12px 14px 10px; }
   .timeline .head { display:flex; align-items:center; gap:14px; margin-bottom:6px; }
@@ -48,20 +54,51 @@
 
   .tools { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
   .tools .sep { width:1px; height:20px; background:var(--line); margin:0 4px; }
-  kbd { color:var(--muted); font:11px ui-monospace,Menlo,monospace; }
+  .editing { color:var(--muted); font-size:12px; white-space:nowrap; }
+  .editing b { color:var(--text); font-weight:600; }
   #flash { color:var(--accent); font-size:13px; transition:opacity .4s; }
   #rangeInfo { color:var(--range); font-size:12px; font-variant-numeric:tabular-nums; }
   #status { color:var(--muted); font-size:12px; max-width:360px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #status.dirty { color:var(--warmup); } #status.err { color:var(--lost); }
 
-  aside { display:flex; flex-direction:column; gap:16px; min-width:0; }
+  /* the video list */
+  nav { grid-area:nav; display:flex; flex-direction:column; min-height:0; }
+  @media (min-width:1251px) { nav { position:sticky; top:20px; align-self:start; max-height:calc(100vh - 40px); } }
+  @media (max-width:1250px) { nav { max-height:260px; } }
+  nav .head { padding:12px 14px 8px; border-bottom:1px solid var(--line); }
+  nav .head b { font-weight:600; }
+  nav .head .sub { font-size:12px; }
+  #videos { overflow:auto; padding-bottom:6px; }
+  .grp { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.04em; padding:12px 14px 4px;
+         overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .vid { display:block; padding:7px 14px 8px 12px; cursor:pointer; border-left:2px solid transparent; }
+  .vid:hover { background:var(--card2); }
+  .vid.now { background:var(--now); border-left-color:var(--accent); }
+  .vid .nm { font-size:13px; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .vid .nm small { color:var(--muted); font-weight:400; margin-left:6px; }
+  .vid .rs { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:0 10px; margin-top:2px;
+             font-size:11.5px; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .vid .rs span:nth-child(3n+1) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .vid .rs .sel { color:var(--text); }
+  .vid .rs .miss { color:var(--lost); }
+
+  aside { grid-area:side; display:flex; flex-direction:column; gap:16px; min-width:0; }
   @media (min-width:1001px) { aside { position:sticky; top:20px; align-self:start; max-height:calc(100vh - 40px); } }
-  .stats { flex:none; display:grid; grid-template-columns:1fr 1fr; gap:1px; background:var(--line); border-radius:12px; overflow:hidden; border:1px solid var(--line); }
-  .stat { background:var(--card); padding:12px 14px; }
-  .stat .k { color:var(--muted); font-size:12px; }
-  .stat .v { font-size:20px; font-weight:600; font-variant-numeric:tabular-nums; }
-  .stat .v small { font-size:12px; color:var(--muted); font-weight:400; margin-left:4px; }
-  .v.bad { color:var(--lost); } .v.good { color:var(--kept); }
+
+  /* the comparison table */
+  .cmp { flex:none; overflow:hidden; }
+  .cmp table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  .cmp th, .cmp td { padding:7px 12px; text-align:right; white-space:nowrap; }
+  .cmp tr + tr td { border-top:1px solid var(--line); }
+  .cmp td:first-child { text-align:left; color:var(--muted); font-size:12px; }
+  .cmp th { font-weight:600; font-size:13px; padding-top:10px; cursor:pointer; }
+  .cmp th:first-child { cursor:default; }
+  .cmp th.act { box-shadow:inset 0 -2px 0 var(--accent); }
+  .cmp .act { background:var(--now); }
+  .cmp td { font-size:15px; font-weight:600; }
+  .cmp td small { font-size:11px; color:var(--muted); font-weight:400; margin-left:3px; }
+  .cmp td.best { color:var(--kept); } .cmp td.bad { color:var(--lost); }
+  .cmp .note { color:var(--muted); font-size:12px; padding:8px 12px 10px; border-top:1px solid var(--line); }
 
   .points { display:flex; flex-direction:column; min-height:0; flex:1; }
   .points .head { display:flex; align-items:center; justify-content:space-between; padding:12px 14px; border-bottom:1px solid var(--line); }
@@ -71,19 +108,21 @@
   .pt { display:flex; align-items:center; gap:10px; padding:8px 14px; border-bottom:1px solid var(--line); cursor:pointer; font-size:13px; }
   .pt:last-child { border-bottom:0; }
   .pt:hover { background:var(--card2); }
-  .pt.now { background:#1f2a22; }
+  .pt.now { background:var(--now); }
   .pt .n { color:var(--muted); width:22px; text-align:right; font-variant-numeric:tabular-nums; }
   .pt .when { font-family:ui-monospace,Menlo,monospace; font-size:12px; }
-  .pt .len { color:var(--muted); font-size:12px; }
+  .pt .len { color:var(--muted); font-size:12px; white-space:nowrap; }
+  .pt .dots { display:flex; gap:4px; }
   .pt .st { margin-left:auto; display:flex; align-items:center; gap:6px; white-space:nowrap; }
   .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); }
-  .st.ok .dot { background:var(--kept); } .st.missed .dot { background:var(--lost); }
-  .st.clipped .dot, .st.partial .dot { background:var(--warmup); }
+  .dot.ok { background:var(--kept); } .dot.missed { background:var(--lost); }
+  .dot.clipped, .dot.partial { background:var(--warmup); }
+  .dot.act { box-shadow:0 0 0 2px var(--card), 0 0 0 3px var(--text); }
   .st.missed { color:var(--lost); } .st.clipped, .st.partial { color:var(--warmup); } .st.ok, .st.edge { color:var(--muted); }
   .pt button { padding:2px 8px; font-size:12px; }
   .empty { color:var(--muted); padding:16px 14px; font-size:13px; }
 
-  #keys { position:absolute; right:20px; top:52px; z-index:5; width:300px; padding:14px 16px; font-size:13px; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+  #keys { position:absolute; right:20px; top:52px; z-index:5; width:320px; padding:14px 16px; font-size:13px; box-shadow:0 10px 30px rgba(0,0,0,.5); }
   #keys[hidden] { display:none; }
   #keys div { display:flex; justify-content:space-between; padding:3px 0; }
   #keys span:first-child { color:var(--muted); }
@@ -109,26 +148,35 @@
   <symbol id="i-in" viewBox="0 0 24 24"><path d="M8 4v16M8 12h10M14 8l4 4-4 4"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M16 4v16M16 12H6M10 8l-4 4 4 4"/></symbol>
   <symbol id="i-keys" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
 </svg>
 
 <header>
-  <b>autocut review</b><span class="file" id="file"></span><span class="grow"></span>
+  <b>autocut review</b><span class="file" id="file"></span>
+  <button class="icon ghost" id="prevVid" title="Previous video ([)"><svg><use href="#i-prev"/></svg></button>
+  <span class="count" id="count"></span>
+  <button class="icon ghost" id="nextVid" title="Next video (])"><svg><use href="#i-next"/></svg></button>
+  <span class="grow"></span>
   <button class="ghost" id="keysBtn"><svg><use href="#i-keys"/></svg>Shortcuts</button>
 </header>
 <div class="card" id="keys" hidden></div>
 
 <main>
+  <nav class="card">
+    <div class="head"><b>Videos</b> <span class="sub" id="libCount"></span>
+      <div class="sub">each result: length · dead time cut</div></div>
+    <div id="videos"></div>
+  </nav>
+
   <section>
     <div class="card player">
-      <video id="v" src="/video" preload="auto"></video>
+      <video id="v" preload="auto"></video>
       <div class="controls">
         <button class="icon play" id="playBtn" title="Play / pause (Space)"><svg><use href="#i-play"/></svg></button>
         <span class="time" id="time">0:00.0</span><span class="sub" id="where"></span><span id="flash"></span>
         <span class="grow"></span>
-        <div class="seg" id="modes">
-          <button data-mode="0" title="Play the whole video, nothing skipped (0)">Full video</button>
-          <button data-mode="1" title="Play only the kept parts, cut parts are skipped (1)">Result only</button>
-        </div>
+        <div class="seg" id="modes"></div>
         <button class="icon ghost" id="muteBtn" title="Mute"><svg><use href="#i-vol"/></svg></button>
         <button class="icon ghost" id="fullBtn" title="Full screen"><svg><use href="#i-full"/></svg></button>
       </div>
@@ -137,6 +185,7 @@
     <div class="card timeline">
       <div class="head">
         <div class="legend" id="legend"></div>
+        <span class="grow"></span><span class="editing" id="editing" hidden>Edits go to <b id="editName"></b></span>
       </div>
       <canvas id="full"></canvas>
       <canvas id="zoom"></canvas>
@@ -162,7 +211,7 @@
   </section>
 
   <aside>
-    <div class="stats" id="stats"></div>
+    <div class="card cmp" id="cmp"></div>
     <div class="card points">
       <div class="head"><b>Points</b><label><input type="checkbox" id="onlyBad"> problems only</label></div>
       <div id="points"></div>
@@ -173,21 +222,24 @@
 <script>
 const $ = id => document.getElementById(id);
 const v = $("v");
-const LABEL_W = 70, EDGE_PX = 6, MIN_SEG = 0.2, FRAME = 1 / 30, ZOOM_HALF = 15, PAD = 4, AXIS = 16;
-const ROWS = { full: 14, zoom: 28 }, GAP = 6;
+const LABEL_W = 100, EDGE_PX = 6, MIN_SEG = 0.2, FRAME = 1 / 30, ZOOM_HALF = 15, PAD = 4, AXIS = 16;
+const ROWS = { full: 14, zoom: 26 }, GAP = 6;
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const KIND_COLOR = { rally: "--rally", warmup: "--warmup", passing: "--passing" };
+const store = { get: k => { try { return localStorage.getItem("autocut.review." + k); } catch (e) { return null; } },
+                set: (k, x) => { try { localStorage.setItem("autocut.review." + k, x); } catch (e) {} } };
 
-let D, mode = 1, lanes = [], playSpans = [];
-let R = null;            // the result lane: {segs, lost, base, from}
-let undoStack = [], redoStack = [], dirty = false, rangeIn = null, rangeOut = null, selected = null;
-let summary = null, statuses = [], scoreTimer = null, exportTimer = null, frozenView = null;
+let LIB = [], D, vid = 0, mode = 1, lanes = [], results = [], playSpans = [];
+let A = null;            // the chosen result lane: played in result mode, scored, edited
+let rangeIn = null, rangeOut = null, selected = null, leaving = false;
+let scoreTimer = null, exportTimer = null, frozenView = null;
 
 const fmt = (t, dec = 0) => {
   t = Math.max(0, t);
   const m = Math.floor(t / 60), s = t - m * 60;
   return `${m}:${s.toFixed(dec).padStart(dec ? 3 + dec : 2, "0")}`;
 };
+const pct = x => (x * 100).toFixed(0) + "%";
 const total = segs => segs.reduce((a, [s, e]) => a + e - s, 0);
 function merge(spans) {
   const s = spans.filter(x => x[1] - x[0] >= 0.05).map(x => [x[0], x[1]]).sort((a, b) => a[0] - b[0]), out = [];
@@ -218,41 +270,100 @@ function outTime(segs, t) {  // where t lands in the cut video, or null when t i
   return null;
 }
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+const q = (extra = "") => `?v=${vid}${extra}`;
+const rq = () => q(`&r=${A.idx}`);
+const anyDirty = () => results.some(r => r.dirty);
 
 async function init() {
-  D = await (await fetch("/data.json")).json();
-  $("file").textContent = D.video.split("/").pop();
+  vid = +(new URLSearchParams(location.search).get("v") || 0);
+  LIB = await (await fetch("/library.json")).json();
+  if (!LIB.some(x => x.id === vid)) vid = LIB.length ? LIB[0].id : 0;
+  D = await (await fetch("/data.json" + q())).json();
+  v.src = "/video" + q();
+  $("file").innerHTML = `<span>${esc(D.group)} / </span>${esc(D.name)}`;
+  document.title = D.name + " · autocut review";
+  const i = LIB.findIndex(x => x.id === vid);
+  $("count").textContent = `${i + 1} of ${LIB.length}`;
+  $("prevVid").disabled = i <= 0; $("nextVid").disabled = i >= LIB.length - 1;
   playSpans = merge(D.labels.filter(l => l.kind === "rally" || l.kind === "warmup").map(l => [l.start, l.end]));
   if (D.labels.length) lanes.push({ name: "Labels", type: "labels" });
-  const ver = D.versions[0];
-  if (ver || (D.edit && D.edit.segments)) {
-    const base = ver ? merge(ver.segments) : [];
-    const segs = D.edit && D.edit.segments ? merge(D.edit.segments) : base;
-    R = { name: "Result", type: "result", base, segs, lost: subtract(playSpans, segs),
-          from: (D.edit && D.edit.from) || (ver && ver.name) || null };
-    lanes.push(R);
-    $("tools").hidden = !D.edit;
-  } else setMode(0);
-  buildLegend(); buildKeys(); buildPoints(); buildStats();
+  results = D.versions.map((ver, idx) => {
+    const base = merge(ver.segments), segs = ver.edit.segments ? merge(ver.edit.segments) : base;
+    return { name: ver.name, type: "result", idx, base, segs, lost: subtract(playSpans, segs), edit: ver.edit,
+             summary: ver.summary, statuses: D.points.map(p => p.versions[idx]), undo: [], redo: [], dirty: false };
+  });
+  lanes.push(...results);
+  const want = store.get("result");
+  A = results.find(r => r.name === want) || results[results.length - 1] || null;
+  $("tools").hidden = $("editing").hidden = !A;
+  buildModes(); buildLegend(); buildKeys(); buildLibrary(); buildPoints(); buildStats();
   for (const c of [$("full"), $("zoom")]) setupCanvas(c);
   window.addEventListener("resize", draw);
-  if (R) { rescore(); updateButtons(); }
-  setMode(R ? 1 : 0, false);
+  updateButtons();
+  setMode(A && store.get("mode") !== "0" ? 1 : 0, false);
   requestAnimationFrame(tick);
 }
 
-// ---------- player ----------
-function setMode(m, jump = true) {
-  if (m && !R) return;
-  mode = m;
-  document.querySelectorAll("#modes button").forEach(b => b.classList.toggle("on", +b.dataset.mode === m));
-  if (!jump) return;
-  if (m === 1 && !inKept(v.currentTime)) skipCut(); else flash(m ? "Result only: cut parts are skipped" : "Full video: nothing is skipped");
+// ---------- videos ----------
+function buildLibrary() {
+  $("libCount").textContent = LIB.length;
+  let h = "", group = null;
+  for (const x of LIB) {
+    if (x.group !== group) { group = x.group; h += `<div class="grp" title="${esc(group)}">${esc(group)}</div>`; }
+    h += `<div class="vid${x.id === vid ? " now" : ""}" data-id="${x.id}" title="${esc(x.group + "/" + x.name)}">` +
+      `<div class="nm">${esc(x.name)}${x.labelled ? "" : "<small>no labels</small>"}</div><div class="rs">` +
+      x.results.map(r => {
+        const s = r.summary, cls = A && r.name === A.name ? ' class="sel"' : "";
+        const miss = s && s.missed ? ` <span class="miss">· ${s.missed} missed</span>` : "";
+        return `<span${cls}>${esc(r.name)}${r.edited ? " ✎" : ""}${miss}</span><span${cls}>${fmt(r.output_s)}</span>` +
+          `<span${cls}>${s ? pct(s.dead_cut) : ""}</span>`;
+      }).join("") + "</div></div>";
+  }
+  $("videos").innerHTML = h || '<div class="empty">No videos.</div>';
+  $("videos").querySelectorAll(".vid").forEach(el => el.onclick = () => go(+el.dataset.id));
+  const now = $("videos").querySelector(".vid.now");
+  if (now) now.scrollIntoView({ block: "nearest" });
 }
-$("modes").onclick = e => { const b = e.target.closest("button"); if (b) setMode(+b.dataset.mode); };
-const inKept = t => R.segs.some(([a, b]) => t >= a && t < b - 0.03);
+async function refreshLibrary() {
+  try { LIB = await (await fetch("/library.json")).json(); buildLibrary(); } catch (e) {}
+}
+function go(id) {
+  if (id === vid || !LIB.some(x => x.id === id)) return;
+  if (anyDirty() && !confirmTwice("Unsaved edits on this video.")) return;
+  leaving = true;
+  location.search = "?v=" + id;
+}
+function step(d) { const i = LIB.findIndex(x => x.id === vid) + d; if (i >= 0 && i < LIB.length) go(LIB[i].id); }
+$("prevVid").onclick = () => step(-1); $("nextVid").onclick = () => step(1);
+
+// ---------- player ----------
+function buildModes() {
+  const one = results.length === 1;  // the usual case: one result, so just "Full video / Result only"
+  $("modes").innerHTML = '<button class="full" data-mode="full" title="Play the whole video, nothing skipped (0)">Full video</button>' +
+    (results.length > 1 ? '<span class="lbl">Result:</span>' : "") +
+    results.map((r, i) => `<button data-mode="${i}" title="Play only what ${esc(r.name)} keeps, cut parts are skipped (${i + 1})">${one ? "Result only" : esc(r.name)}</button>`).join("");
+}
+$("modes").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.mode === "full") setMode(0); else { choose(results[+b.dataset.mode]); setMode(1); }
+};
+function setMode(m, jump = true) {
+  if (m && !A) return;
+  mode = m; store.set("mode", m);
+  document.querySelectorAll("#modes button").forEach(b =>
+    b.classList.toggle("on", b.dataset.mode === "full" ? !m : !!m && +b.dataset.mode === A.idx));
+  if (!jump) return;
+  if (m === 1 && !inKept(v.currentTime)) skipCut(); else flash(m ? `${A.name}: cut parts are skipped` : "Full video: nothing is skipped");
+}
+function choose(r) {  // make r the chosen result (what plays, the numbers and the points, and what you edit)
+  if (!r || r === A) return;
+  A = r; selected = null; store.set("result", r.name);
+  setMode(mode, false); buildStats(); buildPoints(); buildLibrary(); updateButtons();
+  if (mode === 1 && !inKept(v.currentTime)) skipCut();
+}
+const inKept = t => A.segs.some(([a, b]) => t >= a && t < b - 0.03);
 function skipCut() {  // jump from a cut part to the start of the next kept part
-  const t = v.currentTime, next = R.segs.find(([a]) => a > t - 0.03);
+  const t = v.currentTime, next = A.segs.find(([a]) => a > t - 0.03);
   if (!next) { v.pause(); return flash("End of the result"); }
   v.currentTime = next[0];
   flash(`Skipped ${fmt(next[0] - t)} cut`);
@@ -272,33 +383,48 @@ $("keysBtn").onclick = () => $("keys").hidden = !$("keys").hidden;
 function buildLegend() {
   const items = [];
   if (D.labels.length) items.push(["--rally", "point"], ["--warmup", "warm-up"], ["--passing", "hit back"]);
-  if (R) items.push(["--kept", "kept"], ["--cut", "cut"]);
-  if (R && D.labels.length) items.push(["--lost", "play that was cut"]);
-  $("legend").innerHTML = items.map(([c, n]) => `<span><i style="background:var(${c})"></i>${n}</span>`).join("");
+  if (A) items.push(["--kept", "kept"], ["--cut", "cut"]);
+  if (A && D.labels.length) items.push(["--lost", "play that was cut"]);
+  $("legend").innerHTML = items.map(([c, n]) => `<span><i style="background:var(${c})"></i>${n}</span>`).join("") +
+    (results.length > 1 ? '<span>· click a row name to choose that result</span>' : "");
 }
 function buildKeys() {
   const rows = [["Play / pause", "Space"], ["Back / forward 1 s", "← →"], ["Back / forward 5 s", "J L"],
-    ["One frame", ", ."], ["Next / previous point", "N B"], ["Full video / result only", "0 1"]];
-  if (D.edit && R) rows.push(["Mark in / out", "I O"], ["Keep / cut range", "K X"], ["Split here", "S"],
+    ["One frame", ", ."], ["Next / previous point", "N B"], ["Previous / next video", "[ ]"], ["Full video", "0"]];
+  if (results.length) rows.push([results.length > 1 ? "Play only a result" : "Play only the result",
+    results.length > 1 ? `1…${Math.min(9, results.length)}` : "1"]);
+  if (A) rows.push(["Mark in / out", "I O"], ["Keep / cut range", "K X"], ["Split here", "S"],
     ["Delete selected part", "Del"], ["Undo / redo", "⌘Z ⇧⌘Z"], ["Save", "⌘S"]);
   $("keys").innerHTML = rows.map(([a, b]) => `<div><span>${a}</span><span>${b.split(" ").map(k => `<code>${k}</code>`).join(" ")}</span></div>`).join("") +
-    (D.edit && R ? `<div style="color:var(--muted);margin-top:6px;display:block">Drag the edge of a green part to move it. Click a green part to select it.</div>` : "");
+    (A ? `<div style="color:var(--muted);margin-top:6px;display:block">Edits change the chosen result only. Drag the edge of a green part to move it. Click a green part to select it.</div>` : "");
 }
 
-// ---------- stats and points ----------
+// ---------- comparison and points ----------
 function buildStats() {
-  const pct = x => (x * 100).toFixed(0) + "%";
-  const len = R ? total(R.segs) : D.duration;
-  let h = `<div class="stat"><div class="k">Length</div><div class="v">${fmt(len)}<small>of ${fmt(D.duration)}</small></div></div>`;
-  if (R && summary) {
-    h += `<div class="stat"><div class="k">Points kept</div><div class="v ${summary.rally_kept > 0.995 ? "good" : ""}">${pct(summary.rally_kept)}</div></div>` +
-      `<div class="stat"><div class="k">Dead time cut</div><div class="v">${pct(summary.dead_cut)}</div></div>` +
-      `<div class="stat"><div class="k">Points missed</div><div class="v ${summary.missed ? "bad" : "good"}">${summary.missed}<small>of ${D.points.length}</small></div></div>`;
-  } else if (R) {
-    h += `<div class="stat"><div class="k">Kept parts</div><div class="v">${R.segs.length}</div></div>`;
+  if (!results.length) { $("cmp").innerHTML = `<div class="note">No results for this video. Length ${fmt(D.duration)}.</div>`; return; }
+  const n = D.points.length, has = results.every(r => r.summary);
+  const rows = [["Length", r => total(r.segs), x => `${fmt(x)}`, null]];
+  if (has) rows.push(
+    ["Points kept", r => r.summary.rally_kept, pct, +1],
+    ["Dead time cut", r => r.summary.dead_cut, pct, +1],
+    ["Points missed", r => r.summary.missed, x => `${x}<small>of ${n}</small>`, -1],
+    ["Starts cut", r => r.summary.clipped, x => `${x}`, -1]);
+  let h = `<table><tr><th></th>${results.map(r => `<th data-i="${r.idx}"${r === A ? ' class="act"' : ""} title="Choose ${esc(r.name)}">${esc(r.name)}${r.dirty || r.edit.segments ? " ✎" : ""}</th>`).join("")}</tr>`;
+  for (const [label, get, show, better] of rows) {
+    const vals = results.map(get), best = better ? (better > 0 ? Math.max(...vals) : Math.min(...vals)) : null;
+    const differ = vals.some(x => Math.abs(x - vals[0]) > 1e-3);
+    h += `<tr><td>${label}</td>` + results.map((r, i) => {
+      let cls = r === A ? "act" : "";
+      if (label === "Points missed" && vals[i] > 0) cls += " bad";
+      else if (better && differ && results.length > 1 && Math.abs(vals[i] - best) < 1e-3) cls += " best";
+      return `<td class="${cls.trim()}">${show(vals[i])}</td>`;
+    }).join("") + "</tr>";
   }
-  $("stats").innerHTML = h;
-  $("stats").style.gridTemplateColumns = $("stats").children.length > 1 ? "" : "1fr";
+  h += "</table>";
+  if (!has) h += `<div class="note">No labels for this video, so there is no score.</div>`;
+  else if (results.length > 1) h += `<div class="note">Green = the better of the results. Starts cut = points that lose more than their first 0.5 s.</div>`;
+  $("cmp").innerHTML = h;
+  $("cmp").querySelectorAll("th[data-i]").forEach(th => th.onclick = () => choose(results[+th.dataset.i]));
 }
 
 function buildPoints() {
@@ -306,12 +432,14 @@ function buildPoints() {
   const only = $("onlyBad").checked;
   let h = "";
   D.points.forEach((p, i) => {
-    const s = R ? (statuses[i] || p.versions[0]) : null;
-    if (only && (!s || s.status === "ok")) return;
+    const sts = results.map(r => r.statuses[i]).filter(Boolean), s = A ? A.statuses[i] : null;
+    if (only && sts.every(x => x.status === "ok")) return;
+    const dots = results.length > 1 ? `<span class="dots">${results.map(r => { const x = r.statuses[i];
+      return `<span class="dot ${x ? x.status : ""}${r === A ? " act" : ""}" title="${esc(r.name)}: ${x ? esc(x.text) : ""}"></span>`; }).join("")}</span>` : "";
     h += `<div class="pt" data-n="${p.n}" data-t="${p.start}"><span class="n">${p.n}</span>` +
-      `<span class="when">${fmt(p.start, 1)}</span><span class="len">${(p.end - p.start).toFixed(1)} s</span>` +
-      (s ? `<span class="st ${s.status}"><span class="dot"></span>${esc(s.text)}` +
-        (D.edit && s.status !== "ok" && s.status !== "edge" ? `<button data-keep="${i}" title="Keep this point plus ${D.pad_pre} s before and ${D.pad_post} s after">+ Keep</button>` : "") +
+      `<span class="when">${fmt(p.start, 1)}</span><span class="len">${(p.end - p.start).toFixed(1)} s</span>${dots}` +
+      (s ? `<span class="st ${s.status}">${results.length > 1 ? "" : '<span class="dot ' + s.status + '"></span>'}${esc(s.text)}` +
+        (s.status !== "ok" && s.status !== "edge" ? `<button data-keep="${i}" title="Keep this point in ${esc(A.name)}, plus ${D.pad_pre} s before and ${D.pad_post} s after">+ Keep</button>` : "") +
         "</span>" : "") + "</div>";
   });
   $("points").innerHTML = h || '<div class="empty">No problems. Every point is kept.</div>';
@@ -319,23 +447,23 @@ function buildPoints() {
   $("points").querySelectorAll("button[data-keep]").forEach(b => b.onclick = ev => {
     ev.stopPropagation();
     const p = D.points[+b.dataset.keep];
-    change(R.segs.concat([[Math.max(0, p.start - D.pad_pre), Math.min(D.duration, p.end + D.pad_post)]]));
+    change(A.segs.concat([[Math.max(0, p.start - D.pad_pre), Math.min(D.duration, p.end + D.pad_post)]]));
   });
   lastRow = null;
 }
 $("onlyBad").onchange = buildPoints;
 
-// ---------- editing ----------
+// ---------- editing (always the chosen result) ----------
 function change(newSegs, keepHistory = true) {
-  if (keepHistory) { undoStack.push(R.segs.map(x => x.slice())); if (undoStack.length > 200) undoStack.shift(); redoStack = []; }
-  R.segs = merge(newSegs);
-  R.lost = subtract(playSpans, R.segs);
-  if (selected != null && selected >= R.segs.length) selected = null;
-  dirty = true; rescore(); updateButtons();
+  if (keepHistory) { A.undo.push(A.segs.map(x => x.slice())); if (A.undo.length > 200) A.undo.shift(); A.redo = []; }
+  A.segs = merge(newSegs);
+  A.lost = subtract(playSpans, A.segs);
+  if (selected != null && selected >= A.segs.length) selected = null;
+  A.dirty = true; rescore(); updateButtons();
 }
-function undo() { if (!undoStack.length) return; redoStack.push(R.segs); R.segs = undoStack.pop(); afterHistory(); }
-function redo() { if (!redoStack.length) return; undoStack.push(R.segs); R.segs = redoStack.pop(); afterHistory(); }
-function afterHistory() { R.lost = subtract(playSpans, R.segs); selected = null; dirty = true; rescore(); updateButtons(); }
+function undo() { if (!A.undo.length) return; A.redo.push(A.segs); A.segs = A.undo.pop(); afterHistory(); }
+function redo() { if (!A.redo.length) return; A.undo.push(A.segs); A.segs = A.redo.pop(); afterHistory(); }
+function afterHistory() { A.lost = subtract(playSpans, A.segs); selected = null; A.dirty = true; rescore(); updateButtons(); }
 
 function range() {
   if (rangeIn == null || rangeOut == null) return null;
@@ -343,51 +471,53 @@ function range() {
 }
 function setIn() { rangeIn = v.currentTime; if (rangeOut != null && rangeOut <= rangeIn) rangeOut = null; updateButtons(); }
 function setOut() { rangeOut = v.currentTime; if (rangeIn != null && rangeIn >= rangeOut) rangeIn = null; updateButtons(); }
-function keepRange() { const r = range(); if (r) { change(R.segs.concat([r])); clearRange(); } }
-function cutRange() { const r = range(); if (r) { change(subtract(R.segs, [r])); clearRange(); } }
+function keepRange() { const r = range(); if (r) { change(A.segs.concat([r])); clearRange(); } }
+function cutRange() { const r = range(); if (r) { change(subtract(A.segs, [r])); clearRange(); } }
 function clearRange() { rangeIn = rangeOut = null; updateButtons(); }
 function split() {  // split the kept part under the playhead into two (cuts nothing)
-  const t = v.currentTime, i = R.segs.findIndex(([a, b]) => t > a + 0.05 && t < b - 0.05);
+  const t = v.currentTime, i = A.segs.findIndex(([a, b]) => t > a + 0.05 && t < b - 0.05);
   if (i < 0) return setStatus("Put the playhead inside a green part to split it.");
-  const segs = R.segs.map(x => x.slice());
+  const segs = A.segs.map(x => x.slice());
   segs.splice(i, 1, [segs[i][0], t], [t + 0.001, segs[i][1]]);
-  undoStack.push(R.segs.map(x => x.slice())); redoStack = [];
-  R.segs = segs; selected = i + 1; dirty = true; updateButtons(); rescore();
+  A.undo.push(A.segs.map(x => x.slice())); A.redo = [];
+  A.segs = segs; selected = i + 1; A.dirty = true; updateButtons(); rescore();
 }
 function deleteSelected() {
   if (selected == null) return;
-  const segs = R.segs.filter((_, i) => i !== selected); selected = null; change(segs);
+  const segs = A.segs.filter((_, i) => i !== selected); selected = null; change(segs);
 }
 function resetEdits() {
-  if (!confirmTwice("Go back to the original result? Your edits are lost.")) return;
-  change(R.base);
+  if (!confirmTwice(`Go back to the original ${A.name}? Your edits are lost.`)) return;
+  change(A.base);
 }
 function confirmTwice(msg) {  // inline confirm on the status line: click again within 4 s
   const now = Date.now();
   if (confirmTwice.armed && now - confirmTwice.armed < 4000) { confirmTwice.armed = 0; return true; }
-  confirmTwice.armed = now; setStatus(msg + " Click again to confirm.", "err");
+  confirmTwice.armed = now; setStatus(msg + " Click again to confirm.", "err"); flash(msg + " Click again to confirm.");
   return false;
 }
 function updateButtons() {
-  if (!R || !D.edit) return;
+  if (!A) return;
   const r = range();
+  $("editName").textContent = A.name;
   $("keepBtn").disabled = $("cutBtn").disabled = !r;
   $("delBtn").disabled = selected == null;
-  $("undoBtn").disabled = !undoStack.length; $("redoBtn").disabled = !redoStack.length;
-  $("resetBtn").disabled = JSON.stringify(R.segs) === JSON.stringify(R.base);
-  $("saveBtn").disabled = !dirty;
+  $("undoBtn").disabled = !A.undo.length; $("redoBtn").disabled = !A.redo.length;
+  $("resetBtn").disabled = JSON.stringify(A.segs) === JSON.stringify(A.base);
+  $("saveBtn").disabled = !A.dirty;
   $("rangeInfo").textContent = rangeIn == null && rangeOut == null ? "" :
     `${rangeIn == null ? "–" : fmt(rangeIn, 1)} → ${rangeOut == null ? "–" : fmt(rangeOut, 1)}${r ? ` (${(r[1] - r[0]).toFixed(1)} s)` : ""}`;
-  if (!exportTimer) setStatus(dirty ? "Unsaved changes" : D.edit.segments || undoStack.length ? "Saved" : "", dirty ? "dirty" : "");
+  if (!exportTimer) setStatus(A.dirty ? "Unsaved changes" : A.edit.segments ? "Saved edit" : "", A.dirty ? "dirty" : "");
 }
 function setStatus(text, cls = "") { $("status").textContent = text; $("status").title = text; $("status").className = cls; }
 
 function rescore() {
   buildStats();
+  const r = A;
   clearTimeout(scoreTimer);
   scoreTimer = setTimeout(async () => {
-    const r = await post("/score", { segments: R.segs });
-    if (r && !r.error) { summary = r.summary; statuses = r.statuses; buildStats(); buildPoints(); }
+    const res = await post("/score" + q(), { segments: r.segs });
+    if (res && !res.error) { r.summary = res.summary; r.statuses = res.statuses; buildStats(); buildPoints(); }
   }, 250);
 }
 async function post(url, body) {
@@ -397,9 +527,9 @@ async function post(url, body) {
   } catch (e) { setStatus("Could not reach the review server. Is it still running?", "err"); return null; }
 }
 async function save() {
-  if (!R || !D.edit) return;
-  const r = await post("/save", { segments: R.segs, from: R.from });
-  if (r && !r.error) { dirty = false; D.edit.segments = R.segs; updateButtons(); setStatus("Saved to " + r.saved); }
+  if (!A) return;
+  const r = await post("/save" + rq(), { segments: A.segs });
+  if (r && !r.error) { A.dirty = false; A.edit.segments = A.segs; updateButtons(); buildStats(); setStatus("Saved to " + r.saved); refreshLibrary(); }
   else if (r) setStatus(r.error, "err");
 }
 $("inBtn").onclick = setIn; $("outBtn").onclick = setOut;
@@ -407,12 +537,12 @@ $("keepBtn").onclick = keepRange; $("cutBtn").onclick = cutRange; $("splitBtn").
 $("delBtn").onclick = deleteSelected; $("undoBtn").onclick = undo; $("redoBtn").onclick = redo;
 $("resetBtn").onclick = resetEdits; $("saveBtn").onclick = save;
 $("exportBtn").onclick = async () => {
-  if (!R.segs.length) return setStatus("Nothing is kept, so there is nothing to export.", "err");
-  const r = await post("/export", { segments: R.segs, from: R.from });
+  if (!A.segs.length) return setStatus("Nothing is kept, so there is nothing to export.", "err");
+  const r = await post("/export" + rq(), { segments: A.segs });
   if (!r) return;
   if (r.error) return setStatus(r.error, "err");
-  dirty = false; D.edit.segments = R.segs;
-  pollExport(); updateButtons();
+  A.dirty = false; A.edit.segments = A.segs;
+  pollExport(); updateButtons(); buildStats(); refreshLibrary();
   setStatus(r.started ? "Exporting …" : "An export is already running …");
 };
 function pollExport() {
@@ -430,7 +560,7 @@ function pollExport() {
     }
   }, 1000);
 }
-window.addEventListener("beforeunload", e => { if (R && dirty) { e.preventDefault(); e.returnValue = ""; } });
+window.addEventListener("beforeunload", e => { if (!leaving && anyDirty()) { e.preventDefault(); e.returnValue = ""; } });
 
 // ---------- timeline ----------
 const laneY = (c, i) => PAD + i * (ROWS[c.id] + GAP);
@@ -444,12 +574,12 @@ function setupCanvas(c) {
     const r = c.getBoundingClientRect(), x = e.clientX - r.left, [t0, t1] = view(c);
     return { x, y: e.clientY - r.top, t: t0 + (x - LABEL_W) / (r.width - LABEL_W) * (t1 - t0), W: r.width - LABEL_W, t0, t1 };
   };
-  const editable = p => R && D.edit && laneAt(c, p.y) === R;
-  const edgeAt = p => {  // nearest edge of a kept part in the result lane, within EDGE_PX
+  const editable = p => A && laneAt(c, p.y) === A;
+  const edgeAt = p => {  // nearest edge of a kept part in the chosen result, within EDGE_PX
     if (!editable(p)) return null;
     const pxPerS = p.W / (p.t1 - p.t0);
     let best = null;
-    R.segs.forEach(([a, b], i) => {
+    A.segs.forEach(([a, b], i) => {
       for (const [side, t] of [["start", a], ["end", b]]) {
         const d = Math.abs(t - p.t) * pxPerS;
         if (d <= EDGE_PX && (!best || d < best.d)) best = { i, side, d };
@@ -458,43 +588,46 @@ function setupCanvas(c) {
     return best;
   };
   c.onmousedown = e => {
-    const p = pos(e);
-    if (p.x < LABEL_W) return;
+    const p = pos(e), lane = laneAt(c, p.y);
+    if (p.x < LABEL_W) {  // a row name: choose that result
+      if (lane && lane.type === "result") choose(lane);
+      return;
+    }
     const edge = edgeAt(p);
     if (c.id === "zoom") frozenView = [p.t0, p.t1];
     if (edge) {
-      drag = { kind: "edge", i: edge.i, side: edge.side, before: R.segs.map(x => x.slice()) };
+      drag = { kind: "edge", i: edge.i, side: edge.side, before: A.segs.map(x => x.slice()) };
       selected = edge.i; updateButtons();
       return;
     }
     if (editable(p)) {
-      const i = R.segs.findIndex(([a, b]) => p.t >= a && p.t <= b);
+      const i = A.segs.findIndex(([a, b]) => p.t >= a && p.t <= b);
       selected = i >= 0 ? i : null; updateButtons();
     }
     drag = { kind: "seek" }; seek(p.t, false);
   };
   c.onmousemove = e => {
     if (drag) return;
-    const p = pos(e);
-    c.style.cursor = p.x < LABEL_W ? "default" : edgeAt(p) ? "ew-resize" : "pointer";
+    const p = pos(e), lane = laneAt(c, p.y);
+    c.style.cursor = p.x < LABEL_W ? (lane && lane.type === "result" ? "pointer" : "default") : edgeAt(p) ? "ew-resize" : "pointer";
   };
   window.addEventListener("mousemove", e => {
     if (!drag) return;
     const p = pos(e);
     if (drag.kind === "seek") return seek(p.t, false);
-    const s = R.segs, i = drag.i;
+    const s = A.segs, i = drag.i;
     let t = Math.max(0, Math.min(D.duration, p.t));
     if (drag.side === "start") t = Math.max(i ? s[i - 1][1] : 0, Math.min(t, s[i][1] - MIN_SEG));
     else t = Math.min(i < s.length - 1 ? s[i + 1][0] : D.duration, Math.max(t, s[i][0] + MIN_SEG));
     s[i][drag.side === "start" ? 0 : 1] = t;
-    R.lost = subtract(playSpans, s);
+    A.lost = subtract(playSpans, s);
     v.currentTime = t;  // show the frame at the edge while dragging
-    dirty = true;
+    A.dirty = true;
   });
   window.addEventListener("mouseup", () => {
-    if (drag && drag.kind === "edge" && JSON.stringify(drag.before) !== JSON.stringify(R.segs)) {
-      undoStack.push(drag.before); redoStack = [];
-      change(R.segs, false);
+    if (drag && drag.kind === "edge" && JSON.stringify(drag.before) !== JSON.stringify(A.segs)) {
+      A.undo.push(drag.before); A.redo = [];
+      change(A.segs, false);
     }
     drag = null; frozenView = null;
   });
@@ -510,13 +643,13 @@ function view(c) {
 function draw() {
   for (const c of [$("full"), $("zoom")]) drawOne(c);
   const t = v.currentTime;
-  const o = R ? outTime(R.segs, t) : null;
-  if (mode && R) {  // the clock of the result video
+  const o = A ? outTime(A.segs, t) : null;
+  if (mode && A) {  // the clock of the result video
     $("time").textContent = o == null ? "cut" : fmt(o, 1);
-    $("where").textContent = `/ ${fmt(total(R.segs))} · full video ${fmt(t, 1)}`;
+    $("where").textContent = `/ ${fmt(total(A.segs))} · full video ${fmt(t, 1)}`;
   } else {
     $("time").textContent = fmt(t, 1);
-    $("where").textContent = `/ ${fmt(D.duration)}` + (R && o == null ? " · cut in the result" : "");
+    $("where").textContent = `/ ${fmt(D.duration)}` + (A && o == null ? ` · cut in ${A.name}` : "");
   }
 }
 function drawOne(c) {
@@ -536,11 +669,14 @@ function drawOne(c) {
     g.fillStyle = col; g.fillRect(x0, y, Math.max(1, x1 - x0), hh);
   };
   const rad = Math.min(6, row / 2);
-  g.font = "12px -apple-system,BlinkMacSystemFont,sans-serif"; g.textBaseline = "middle";
+  g.textBaseline = "middle";
   lanes.forEach((l, i) => {
-    const y = laneY(c, i);
-    g.fillStyle = css("--muted");
-    g.fillText(l.name, 0, y + row / 2, LABEL_W - 10);
+    const y = laneY(c, i), act = l === A, other = l.type === "result" && !act;
+    if (act && results.length > 1) { g.fillStyle = css("--accent"); g.fillRect(0, y + 1, 3, row - 2); }
+    g.font = `${act ? 600 : 400} 12px -apple-system,BlinkMacSystemFont,sans-serif`;
+    g.fillStyle = act || l.type === "labels" ? css("--text") : css("--muted");
+    const name = l.name + (l.type === "result" && (l.dirty || l.edit.segments) ? " ✎" : "");
+    g.fillText(name, act && results.length > 1 ? 8 : 0, y + row / 2, LABEL_W - (act && results.length > 1 ? 16 : 10));
     g.save();
     g.beginPath(); g.roundRect ? g.roundRect(LABEL_W, y, W, row, rad) : g.rect(LABEL_W, y, W, row); g.clip();
     g.fillStyle = css("--cut"); g.fillRect(LABEL_W, y, W, row);
@@ -550,19 +686,21 @@ function drawOne(c) {
         span(s.start, s.end, y, row, css(KIND_COLOR[s.kind] || "--muted"));
       }
     } else {
+      if (other) g.globalAlpha = 0.5;
       for (const [a, b] of l.segs) span(a, b, y, row, css("--kept"));
       for (const [a, b] of l.lost) span(a, b, y, row, css("--lost"));
-      if (c.id === "zoom" && D.edit) {  // edge handles
+      g.globalAlpha = 1;
+      if (act && c.id === "zoom") {  // edge handles
         g.fillStyle = "rgba(255,255,255,.9)";
         for (const [a, b] of l.segs) for (const t of [a, b]) if (t >= t0 && t <= t1) g.fillRect(X(t) - 1.5, y + 4, 3, row - 8);
       }
-      if (selected != null && l.segs[selected]) {
+      if (act && selected != null && l.segs[selected]) {
         const [a, b] = l.segs[selected];
         if (b >= t0 && a <= t1) { g.strokeStyle = "#fff"; g.lineWidth = 2; g.strokeRect(X(Math.max(a, t0)) + 1, y + 1, X(Math.min(b, t1)) - X(Math.max(a, t0)) - 2, row - 2); }
       }
     }
-    if (mode && R && l.type === "labels")  // in "Result only", dim what gets skipped
-      for (const [a, b] of subtract([[0, D.duration]], R.segs)) span(a, b, y, row, "rgba(15,16,18,.7)");
+    if (mode && A && l.type === "labels")  // when playing a result, dim what it skips
+      for (const [a, b] of subtract([[0, D.duration]], A.segs)) span(a, b, y, row, "rgba(15,16,18,.7)");
     g.restore();
   });
   const r = range();
@@ -573,9 +711,9 @@ function drawOne(c) {
     for (const t of [rangeIn, rangeOut]) if (t != null && t >= t0 && t <= t1) g.fillRect(X(t) - 1, PAD, 2, lanesH);
   }
   const ay = PAD + lanesH + 4, len = t1 - t0;
-  const step = len > 300 ? 60 : len > 120 ? 30 : len > 40 ? 10 : 5;
+  const stepS = len > 300 ? 60 : len > 120 ? 30 : len > 40 ? 10 : 5;
   g.fillStyle = css("--muted"); g.textBaseline = "top"; g.font = "11px ui-monospace,Menlo,monospace";
-  for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step) {
+  for (let t = Math.ceil(t0 / stepS) * stepS; t <= t1; t += stepS) {
     const s = fmt(t), tw = g.measureText(s).width;
     g.fillText(s, Math.min(Math.max(X(t) - tw / 2, LABEL_W), w - tw), ay);
   }
@@ -595,7 +733,7 @@ function seek(t, play) {
 }
 
 function tick() {
-  if (mode && R && !v.paused && !v.seeking) {
+  if (mode && A && !v.paused && !v.seeking) {
     if (!inKept(v.currentTime)) skipCut();
   }
   draw();
@@ -614,7 +752,7 @@ function highlightPoint() {
 
 document.addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT" && e.target.type !== "checkbox") return;
-  const k = e.key.toLowerCase(), t = v.currentTime, cmd = e.metaKey || e.ctrlKey, ed = R && D.edit;
+  const k = e.key.toLowerCase(), t = v.currentTime, cmd = e.metaKey || e.ctrlKey, ed = !!A;
   if (cmd && ed) {
     if (k === "z" && e.shiftKey) redo(); else if (k === "z") undo(); else if (k === "y") redo();
     else if (k === "s") save(); else return;
@@ -630,7 +768,10 @@ document.addEventListener("keydown", e => {
   else if (k === "l") seek(t + 5);
   else if (k === "n") { const p = D.points.find(p => p.start - 2 > t + 0.1); if (p) seek(p.start - 2, true); }
   else if (k === "b") { const ps = D.points.filter(p => p.start - 2 < t - 0.5); if (ps.length) seek(ps[ps.length - 1].start - 2, true); }
-  else if (k === "0" || k === "1") setMode(+k);
+  else if (k === "[") step(-1);
+  else if (k === "]") step(1);
+  else if (k === "0") setMode(0);
+  else if (/^[1-9]$/.test(k) && results[+k - 1]) { choose(results[+k - 1]); setMode(1); }
   else if (k === "?") $("keys").hidden = !$("keys").hidden;
   else if (ed && k === "i") setIn();
   else if (ed && k === "o") setOut();
