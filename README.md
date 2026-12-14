@@ -62,6 +62,14 @@ The repo already includes two court IDs: `test_221740` and `test_222509`. They a
 autocut run path/to/match.mp4 --court-id test_221740
 ```
 
+Open the result in your browser to compare the original with the trim and jump around:
+
+```bash
+autocut review path/to/match_trimmed.segments.json
+```
+
+The terminal prints a local address (http://127.0.0.1:8765/ when that port is free). **Full video** plays the original. **Result only** plays the trim and skips what was cut. When the page has more than one video, the list on the left and the **[** **]** keys move between them. The same page is how you check any later run. See [Trim a recording, then watch it in the browser](#trim-a-recording-then-watch-it-in-the-browser).
+
 ### B. Your video is from a new camera or court
 First tell the tool where the court is. You only do this **once per camera position**:
 ```bash
@@ -115,7 +123,9 @@ It needs the pretrained ball weights in `weights/ball_tracknet.pt`. Their licenc
 
 To get only the JSON without rendering a video, add `--segments-only`.
 
-### Trim a recording, then watch it
+### Trim a recording, then watch it in the browser
+
+You can judge the cut in the browser before anyone renders or sends an mp4. `autocut review` opens one local page: the original and the trim are on the same screen, and you move through the videos from a list.
 
 Do this once per camera. If the camera zoom or pan changes, make a new court id.
 
@@ -133,15 +143,21 @@ autocut run path/to/chunk-0000.mp4 --court-id my_court -o out/chunk-0000_trimmed
 
 Ball tracking is the slow part, about 0.7× real time, and it is cached. A 10-minute 1080p chunk takes about 12 minutes on an M-series Mac.
 
-Watch the cut before you send the file:
+Open every result in that folder in the browser:
 
 ```bash
-autocut review out/chunk-0000_trimmed.segments.json
+autocut review out/
 ```
 
-Green is kept, grey is cut. **Result only** plays the trim and skips the cuts. **Export video** writes an mp4 of the result, including any edits you made on the page.
+Open the address the terminal prints. On that page:
 
-Several chunks from the same camera share one `--court-id`. Calibrate on one chunk, then run the others with that id.
+- **Left:** each chunk, with the trimmed length. Click one, or press **[** and **]**, to switch. This is the easy way to go through a recording made of several chunks.
+- **Timeline:** green is kept, grey is cut. With labels, red is play that was cut. The top bar is the whole video. The bottom bar is 30 s around the playhead, for a closer look.
+- **Full video** plays the original. **Result only** plays only the trimmed parts, so you can watch the cut without an mp4.
+- **Right:** length, rally time kept, dead time cut, and each point. Click a point to jump to it. Tick **problems only** to see the points that were clipped or missed.
+- **Export video** writes the mp4 when you want a file to send. It includes edits you made on the page.
+
+Several chunks from the same camera share one `--court-id`. Calibrate on one chunk, run the others with that id, then open `autocut review out/` and switch chunks from the list.
 
 Court ids already in the repo: `court1-pos1`, `test_221740`, `test_222509`, `court2-201754`, `court2-220611`, `court2-221158`, `court2-221705`, `court2-103628`. A new camera needs its own id.
 
