@@ -364,7 +364,7 @@ function choose(r) {  // make r the chosen result (what plays, the numbers and t
 const inKept = t => A.segs.some(([a, b]) => t >= a && t < b - 0.03);
 function skipCut() {  // jump from a cut part to the start of the next kept part
   const t = v.currentTime, next = A.segs.find(([a]) => a > t - 0.03);
-  if (!next) { v.pause(); return flash("End of the result"); }
+  if (!next) { v.pause(); return flash(A.segs.length ? "End of the result" : "Nothing is kept in this video"); }
   v.currentTime = next[0];
   flash(`Skipped ${fmt(next[0] - t)} cut`);
 }

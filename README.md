@@ -8,7 +8,7 @@ Give it a tennis recording from a fixed camera, and it gives back a shorter vide
 
 It also writes a small JSON file listing which parts of the original video were kept.
 
-> **Status: prototype.** It has been tested on two 7-minute videos from **one court**. See [Current quality](#current-quality) before showing results to anyone.
+> **Status: prototype.** It has been tried on court1, an older court, and court2. See [Current quality](#current-quality) before showing results to anyone.
 
 ---
 
@@ -89,10 +89,15 @@ autocut run path/to/match.mp4 --court-id my_court
    and cuts dead time the rules keep, such as balls hit back between points. Only what both keep is kept.
 
 It needs `weights/ball_tracknet.pt` (not in the repo, see "Where the code comes from"). The learned model
-was trained on 8 labelled court1 chunks, so it is best on court1. To retrain it on more labelled videos:
+in `models/combined_student.joblib` was fit on every labelled video in `labels/training_set.csv`
+(10 court1 chunks and 2 videos from the older court). To retrain after you add a label, add a row to that
+CSV and run:
 ```bash
-python -m autocut.student train --court-id court1-pos1 VIDEO [VIDEO ...]
+python -m autocut.student train --set labels/training_set.csv
 ```
+The two older videos in that file live under `~/Downloads` and are not in the repo. On a leave-one-out
+test at the default threshold (0.3), mean rally time kept was 98.1% (worst video 93.7%), 1 whole rally
+was missed across the 11 scored videos, and mean dead time cut was 44.8%.
 
 ### D. Rule method only
 `--method rules` uses ball tracking plus the serve setup (server and receiver standing still at the baselines). It needs only the court calibration, no labelled videos:
@@ -109,6 +114,36 @@ It needs the pretrained ball weights in `weights/ball_tracknet.pt`. Their licenc
 | `match_trimmed.segments.json` | The kept time ranges, in seconds, from the original video |
 
 To get only the JSON without rendering a video, add `--segments-only`.
+
+### Trim a recording, then watch it
+
+Do this once per camera. If the camera zoom or pan changes, make a new court id.
+
+```bash
+autocut calibrate path/to/chunk-0000.mp4 --court-id my_court
+```
+
+Open `courts/my_court_overlay.jpg`. The drawn lines should sit on the real court lines. If they do not, set the four corners as in section B, then calibrate again.
+
+Trim. `-o` chooses the output name. The segments JSON is written next to it.
+
+```bash
+autocut run path/to/chunk-0000.mp4 --court-id my_court -o out/chunk-0000_trimmed.mp4
+```
+
+Ball tracking is the slow part, about 0.7× real time, and it is cached. A 10-minute 1080p chunk takes about 12 minutes on an M-series Mac.
+
+Watch the cut before you send the file:
+
+```bash
+autocut review out/chunk-0000_trimmed.segments.json
+```
+
+Green is kept, grey is cut. **Result only** plays the trim and skips the cuts. **Export video** writes an mp4 of the result, including any edits you made on the page.
+
+Several chunks from the same camera share one `--court-id`. Calibrate on one chunk, then run the others with that id.
+
+Court ids already in the repo: `court1-pos1`, `test_221740`, `test_222509`, `court2-201754`, `court2-220611`, `court2-221158`, `court2-221705`, `court2-103628`. A new camera needs its own id.
 
 ### E. Check a cut in the browser
 ```bash
@@ -153,7 +188,7 @@ Edits change the cut, never the labels. Labels stay 100% human-made from scratch
 
 The page runs only on your computer (127.0.0.1). Press Ctrl+C in the terminal to stop it.
 
-**How long it takes:** about 2.7 minutes for a 7-minute 1080p video on an M-series Mac, using about 0.7 GB of RAM. Without an Apple GPU or NVIDIA GPU it runs on the CPU and is slower.
+**How long a trim takes:** ball tracking is about 0.7× real time, so a 10-minute 1080p chunk takes about 12 minutes on an M-series Mac. The motion, people and image steps add a few minutes. Without an Apple GPU or NVIDIA GPU it runs on the CPU and is slower. The review page itself is instant once the segments file exists.
 
 ---
 
@@ -253,9 +288,11 @@ autocut label-ball "video_data/court1-pos1_20261205-123328:/chunk-0004.mp4" --co
 
 ## Current quality
 
-### Court1, combined method (default)
-Each chunk was scored with a learned model trained without that chunk (leave one out), against the rule
-method (the app before):
+### Court1, combined method (the student before the full training set)
+The model now in `models/combined_student.joblib` is the later one, trained on `labels/training_set.csv`.
+Its leave-one-out numbers are in section C above. The table below is the earlier student, trained without
+the older-court videos and without two of the court1 chunks. Each chunk was scored with a model trained
+without that chunk, against the rule method (the app before):
 
 | Chunk | Play kept: rules → combined | Dead time cut: rules → combined | Output length: rules → combined |
 |---|---|---|---|

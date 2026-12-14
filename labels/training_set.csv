@@ -1,0 +1,15 @@
+# Every human-labelled video, from every court. Add a row when you label a new video, then retrain:
+#   .venv/bin/python -m autocut.student train --set labels/training_set.csv
+video,court_id
+video_data/court1-pos1_20261205-120056:/chunk-0000.mp4,court1-pos1
+video_data/court1-pos1_20261205-120056:/chunk-0001.mp4,court1-pos1
+video_data/court1-pos1_20261205-120056:/chunk-0002.mp4,court1-pos1
+video_data/court1-pos1_20261205-120056:/chunk-0003.mp4,court1-pos1
+video_data/court1-pos1_20261205-123328:/chunk-0000.mp4,court1-pos1
+video_data/court1-pos1_20261205-123328:/chunk-0001.mp4,court1-pos1
+video_data/court1-pos1_20261205-123328:/chunk-0002.mp4,court1-pos1
+video_data/court1-pos1_20261205-123328:/chunk-0003.mp4,court1-pos1
+video_data/court1-pos1_20261205-123328:/chunk-0004.mp4,court1-pos1
+video_data/court1-pos1_20261205-123328:/chunk-0005.mp4,court1-pos1
+~/Downloads/drive-download-20261210T110640Z-1-001/VID_20260826_221740.mp4,test_221740
+~/Downloads/drive-download-20261210T110640Z-1-001/VID_20260826_222509.mp4,test_222509
