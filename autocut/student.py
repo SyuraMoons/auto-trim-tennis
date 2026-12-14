@@ -224,23 +224,46 @@ def training_chunk(video, calib, labels_csv, log=print):
     return ch
 
 
+TRAINING_SET = os.path.join(cal.ROOT, "labels", "training_set.csv")
+
+
+def read_set(path):
+    """video,court_id rows -> [(video path, court id)]. Paths may start with ~ or be relative to the repo."""
+    import csv
+    out = []
+    with open(path) as f:
+        for r in csv.DictReader(row for row in f if row.strip() and not row.startswith("#")):
+            v = os.path.expanduser(r["video"].strip())
+            out.append((v if os.path.isabs(v) else os.path.join(cal.ROOT, v), r["court_id"].strip()))
+    return out
+
+
 def main(argv=None):
     from .label import labels_path, video_stem
     p = argparse.ArgumentParser(prog="python -m autocut.student")
     sub = p.add_subparsers(dest="cmd", required=True)
     tr = sub.add_parser("train", help="fit the student on labelled videos (labels/<video>.csv)")
-    tr.add_argument("videos", nargs="+")
-    tr.add_argument("--court-id", required=True)
+    tr.add_argument("videos", nargs="*", help="videos of one court (with --court-id)")
+    tr.add_argument("--court-id", help="court of the videos given on the command line")
+    tr.add_argument("--set", help=f"a CSV of video,court_id rows, e.g. labels/training_set.csv: every "
+                                   "labelled video, from any court, so new labels add to the old ones")
     tr.add_argument("--out", default=MODEL)
     a = p.parse_args(argv)
-    calib = cal.load(a.court_id)
-    chunks = []
-    for v in a.videos:
-        print(f"== {video_stem(v)}", flush=True)
+    pairs = read_set(a.set) if a.set else []
+    if a.videos:
+        if not a.court_id:
+            p.error("videos on the command line need --court-id")
+        pairs += [(v, a.court_id) for v in a.videos]
+    if not pairs:
+        p.error("give --set or videos with --court-id")
+    chunks, calibs = [], {}
+    for v, court in pairs:
+        print(f"== {video_stem(v)} ({court})", flush=True)
+        calib = calibs.setdefault(court, cal.load(court))
         chunks.append(training_chunk(v, calib, labels_path(v)))
     from autocut import student as this  # not __main__.Student, so `autocut run` can load the saved model
     model = this.Student(**SETTINGS).fit(chunks)
-    save(model, [video_stem(v) for v in a.videos], a.out)
+    save(model, [video_stem(v) for v, _ in pairs], a.out)
     print(f"student saved: {a.out}")
 
 
